@@ -1,0 +1,355 @@
+:root {
+  --bg-deep: #071124;
+  --glass-bg: rgba(12, 22, 44, 0.62);
+  --glass-border: rgba(255, 255, 255, 0.14);
+  --text-main: #f5f7ff;
+  --text-muted: rgba(226, 234, 255, 0.72);
+  --accent-gold: #f5c451;
+  --accent-gold-glow: rgba(245, 196, 81, 0.35);
+  --danger-tint: rgba(239, 91, 91, 0.2);
+  --danger-border: rgba(239, 91, 91, 0.45);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--bg-deep);
+  color: var(--text-main);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#app {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+#app canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+
+#app canvas:active {
+  cursor: grabbing;
+}
+
+#app canvas.is-hovering-tree {
+  cursor: copy;
+}
+
+.hud-top,
+.hud-bottom {
+  position: fixed;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  pointer-events: none;
+  display: flex;
+  padding: 16px 20px;
+  transition: opacity 0.25s ease;
+}
+
+.hud-top {
+  top: 0;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.hud-top-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.hud-bottom {
+  bottom: 0;
+  justify-content: center;
+  align-items: flex-end;
+}
+
+body.ui-hidden .hud-top,
+body.ui-hidden .hud-bottom {
+  opacity: 0;
+  pointer-events: none;
+}
+
+body.ui-hidden .hud-card {
+  pointer-events: none;
+}
+
+.hud-card {
+  pointer-events: auto;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+.brand-card {
+  padding: 12px 16px;
+}
+
+.brand-card h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.brand-card .hint {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.atmosphere-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  flex-wrap: wrap;
+}
+
+.pill-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-main);
+  border-radius: 999px;
+  padding: 6px 11px;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease,
+    box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.pill-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  transform: translateY(-1px);
+}
+
+.pill-btn.is-on {
+  border-color: rgba(245, 196, 81, 0.72);
+  background: rgba(245, 196, 81, 0.16);
+  box-shadow: 0 0 12px rgba(245, 196, 81, 0.22);
+}
+
+.btn-show-ui {
+  position: fixed;
+  top: 16px;
+  right: 20px;
+  z-index: 15;
+  padding: 8px 14px;
+  font-size: 12px;
+  color: var(--text-main);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease, background-color 0.15s ease;
+}
+
+body.ui-hidden .btn-show-ui {
+  opacity: 0.72;
+  pointer-events: auto;
+}
+
+body.ui-hidden .btn-show-ui:hover {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.counter-card {
+  padding: 10px 16px;
+  font-size: 13px;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.counter-card strong {
+  color: var(--accent-gold);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  max-width: calc(100vw - 24px);
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.picker-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.ornament-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-main);
+  border-radius: 12px;
+  padding: 7px 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease,
+    background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.ornament-btn:hover {
+  transform: translateY(-1px);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.ornament-btn.is-active {
+  border-color: var(--accent-gold);
+  background: rgba(245, 196, 81, 0.16);
+  box-shadow: 0 0 0 2px var(--accent-gold-glow);
+}
+
+.ornament-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: 0 0 8px currentColor;
+}
+
+.ornament-icon {
+  font-size: 15px;
+  line-height: 1;
+}
+
+.divider {
+  width: 1px;
+  height: 28px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.action-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.action-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-main);
+  border-radius: 10px;
+  padding: 7px 12px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease,
+    opacity 0.15s ease;
+}
+
+.action-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.action-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.action-btn.action-danger:hover:not(:disabled) {
+  background: var(--danger-tint);
+  border-color: var(--danger-border);
+}
+
+.toast {
+  position: fixed;
+  top: 76px;
+  left: 50%;
+  transform: translate(-50%, -10px);
+  z-index: 20;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(12, 22, 44, 0.88);
+  border: 1px solid rgba(245, 196, 81, 0.45);
+  color: var(--text-main);
+  font-size: 13px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.toast.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+@media (max-width: 720px) {
+  .hud-top,
+  .hud-bottom {
+    padding: 10px 12px;
+  }
+
+  .hud-top-right {
+    justify-content: flex-start;
+  }
+
+  .brand-card h1 {
+    font-size: 14px;
+  }
+
+  .brand-card .hint {
+    font-size: 11px;
+  }
+
+  .pill-btn {
+    padding: 5px 9px;
+    font-size: 11px;
+  }
+
+  .divider {
+    display: none;
+  }
+
+  .toolbar {
+    gap: 8px;
+    padding: 8px 10px;
+  }
+
+  .ornament-btn {
+    padding: 6px 9px;
+    font-size: 12px;
+  }
+}
