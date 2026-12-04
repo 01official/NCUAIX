@@ -40,6 +40,7 @@ const {
   resetView,
   setAutoRotate,
   isAutoRotate,
+  updateScene,
   renderFrame,
   captureScreenshot,
 } = createScene(appContainer);
@@ -208,6 +209,7 @@ function animate() {
   elapsed += dt;
 
   topStar.rotation.y += dt * 0.6;
+  updateScene(dt, elapsed);
   fairyLights.update(elapsed);
   snow.update(dt, elapsed);
   interaction.update(dt);

@@ -38,7 +38,8 @@ NCUAIX/
 ├── .github/workflows/deploy.yml # GitHub Actions 自动构建并部署至 GitHub Pages
 ├── src/
 │   ├── main.js                  # 总入口：串联场景、交互、动画循环与 UI 事件
-│   ├── scene.js                 # 相机、OrbitControls、星空背景、UnrealBloomPass 泛光与截图
+│   ├── scene.js                 # 相机、OrbitControls、光照、UnrealBloomPass 泛光与截图
+│   ├── sky.js                   # 渐变夜空穹顶、1,800 颗彩色闪烁星空（含十字星芒）与随机流星
 │   ├── tree.js                  # 雪地底座、树干、6 层松枝树冠、发光顶星与树底礼盒
 │   ├── lights.js                # 螺旋缠绕灯串与 4 种灯光动画模式
 │   ├── snow.js                  # 1,400 片飘雪粒子系统

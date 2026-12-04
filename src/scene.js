@@ -4,6 +4,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { createNightSky } from './sky.js';
 
 const INITIAL_CAMERA_POS = new THREE.Vector3(0, 3.2, 9.5);
 const INITIAL_TARGET = new THREE.Vector3(0, 2.3, 0);
@@ -20,7 +21,7 @@ export function createScene(container) {
   scene.background = new THREE.Color(0x071124);
   scene.fog = new THREE.FogExp2(0x071124, 0.03);
 
-  const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
+  const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 160);
   camera.position.copy(INITIAL_CAMERA_POS);
 
   const renderer = new THREE.WebGLRenderer({
@@ -89,17 +90,19 @@ export function createScene(container) {
   topperGlow.position.set(0, 5.25, 0.25);
   scene.add(topperGlow);
 
-  // Distant starry dome for atmosphere
-  const stars = createStarDome(600);
-  scene.add(stars);
+  // Layered winter night sky, twinkling starfield, and occasional shooting stars
+  const nightSky = createNightSky(renderer.getPixelRatio());
+  scene.add(nightSky.skyGroup);
 
   function onResize() {
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
+    const nextPixelRatio = Math.min(window.devicePixelRatio, 2);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(nextPixelRatio);
+    nightSky.setPixelRatio(nextPixelRatio);
     composer.setSize(w, h);
     bloomPass.setSize(w, h);
   }
@@ -120,6 +123,10 @@ export function createScene(container) {
     return controls.autoRotate;
   }
 
+  function updateScene(dt, elapsed) {
+    nightSky.update(dt, elapsed);
+  }
+
   function renderFrame() {
     composer.render();
   }
@@ -135,6 +142,7 @@ export function createScene(container) {
 
   function dispose() {
     window.removeEventListener('resize', onResize);
+    nightSky.dispose();
     composer.dispose();
     controls.dispose();
     renderer.dispose();
@@ -148,38 +156,9 @@ export function createScene(container) {
     resetView,
     setAutoRotate,
     isAutoRotate,
+    updateScene,
     renderFrame,
     captureScreenshot,
     dispose,
   };
-}
-
-function createStarDome(count) {
-  const positions = new Float32Array(count * 3);
-  for (let i = 0; i < count; i++) {
-    // Deterministic pseudo-random distribution on upper/mid dome
-    const u = ((i * 73.13) % 1 + 1) % 1;
-    const v = ((i * 197.37) % 1 + 1) % 1;
-    const theta = u * Math.PI * 2;
-    const phi = Math.acos(0.15 + v * 0.85);
-    const radius = 34 + (i % 11) * 1.4;
-
-    positions[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
-    positions[i * 3 + 1] = radius * Math.cos(phi) - 1.5;
-    positions[i * 3 + 2] = radius * Math.sin(phi) * Math.sin(theta);
-  }
-
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-
-  const material = new THREE.PointsMaterial({
-    color: 0xe6f0ff,
-    size: 0.14,
-    transparent: true,
-    opacity: 0.8,
-    sizeAttenuation: true,
-    fog: false,
-  });
-
-  return new THREE.Points(geometry, material);
 }
