@@ -90,9 +90,19 @@ export function createScene(container) {
   topperGlow.position.set(0, 5.25, 0.25);
   scene.add(topperGlow);
 
-  // Layered winter night sky, twinkling starfield, and occasional shooting stars
+  // Layered location-aware night sky, real constellations, and shooting stars
   const nightSky = createNightSky(renderer.getPixelRatio());
   scene.add(nightSky.skyGroup);
+
+  function syncEnvironmentToDarkness() {
+    const darkness = nightSky.getDarkness();
+    const horizon = nightSky.getHorizonColor();
+    scene.background.copy(horizon);
+    scene.fog.color.copy(horizon);
+    hemiLight.intensity = THREE.MathUtils.lerp(0.95, 0.55, darkness);
+  }
+
+  syncEnvironmentToDarkness();
 
   function onResize() {
     const w = container.clientWidth || window.innerWidth;
@@ -121,6 +131,32 @@ export function createScene(container) {
 
   function isAutoRotate() {
     return controls.autoRotate;
+  }
+
+  function setSkyDarkness(value01) {
+    const next = nightSky.setDarkness(value01);
+    syncEnvironmentToDarkness();
+    return next;
+  }
+
+  function getSkyDarkness() {
+    return nightSky.getDarkness();
+  }
+
+  function setSkyLocation(loc) {
+    return nightSky.setLocation(loc);
+  }
+
+  function getSkyLocation() {
+    return nightSky.getLocation();
+  }
+
+  function setConstellationsVisible(visible) {
+    return nightSky.setConstellationsVisible(visible);
+  }
+
+  function areConstellationsVisible() {
+    return nightSky.areConstellationsVisible();
   }
 
   function updateScene(dt, elapsed) {
@@ -156,6 +192,12 @@ export function createScene(container) {
     resetView,
     setAutoRotate,
     isAutoRotate,
+    setSkyDarkness,
+    getSkyDarkness,
+    setSkyLocation,
+    getSkyLocation,
+    setConstellationsVisible,
+    areConstellationsVisible,
     updateScene,
     renderFrame,
     captureScreenshot,

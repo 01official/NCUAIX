@@ -4,9 +4,12 @@ import { createChristmasTree } from './tree.js';
 import { createFairyLights } from './lights.js';
 import { createSnowSystem } from './snow.js';
 import { createMusicBox } from './audio.js';
+import { CITY_PRESETS, formatCoordLabel } from './starCatalog.js';
 import { encodeTreeShareUrl, decodeTreeShareHash } from './share.js';
 import { ORNAMENT_CATALOG } from './ornaments.js';
 import { setupOrnamentInteraction } from './interaction.js';
+
+const DARKNESS_STORAGE_KEY = 'ncuaix_sky_darkness_v1';
 
 const appContainer = document.getElementById('app');
 const pickerEl = document.getElementById('ornament-picker');
@@ -24,6 +27,16 @@ const shareBtn = document.getElementById('btn-share');
 const screenshotBtn = document.getElementById('btn-screenshot');
 const hideUiBtn = document.getElementById('btn-hide-ui');
 const showUiBtn = document.getElementById('btn-show-ui');
+
+const skyPanelEl = document.getElementById('sky-panel');
+const skyCollapseBtn = document.getElementById('btn-sky-collapse');
+const skyDarknessSlider = document.getElementById('sky-darkness-slider');
+const skyDarknessVal = document.getElementById('sky-darkness-val');
+const skyLocationInfo = document.getElementById('sky-location-info');
+const geolocateBtn = document.getElementById('btn-geolocate');
+const cityPresetSelect = document.getElementById('city-preset');
+const constellationsBtn = document.getElementById('btn-constellations');
+
 const toastEl = document.getElementById('toast');
 
 let toastTimer = null;
@@ -34,7 +47,7 @@ function showToast(message) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     toastEl.classList.remove('is-visible');
-  }, 2000);
+  }, 2100);
 }
 
 const {
@@ -45,6 +58,12 @@ const {
   resetView,
   setAutoRotate,
   isAutoRotate,
+  setSkyDarkness,
+  getSkyDarkness,
+  setSkyLocation,
+  getSkyLocation,
+  setConstellationsVisible,
+  areConstellationsVisible,
   updateScene,
   renderFrame,
   captureScreenshot,
@@ -79,12 +98,134 @@ const interaction = setupOrnamentInteraction({
   onPlace: () => musicBox.playPlaceChime(),
 });
 
+// Restore saved sky darkness unless overridden by a shared URL
+let initialDarkness = 0.72;
+try {
+  const savedDarkness = localStorage.getItem(DARKNESS_STORAGE_KEY);
+  if (savedDarkness !== null) {
+    const num = Number(savedDarkness);
+    if (Number.isFinite(num)) {
+      initialDarkness = Math.max(0, Math.min(1, num));
+    }
+  }
+} catch {
+  // Ignore storage restrictions
+}
+
 if (sharedData) {
   fairyLights.setMode(sharedData.lightMode);
   snow.setEnabled(sharedData.snowEnabled);
+  initialDarkness = sharedData.skyDarkness;
   interaction.loadSharedOrnaments(sharedData.ornaments);
   showToast('已加载分享的圣诞树装扮 🎄');
 }
+
+setSkyDarkness(initialDarkness);
+
+function syncSkyPanelUI() {
+  const pct = Math.round(getSkyDarkness() * 100);
+  skyDarknessSlider.value = String(pct);
+  skyDarknessVal.textContent = `${pct}%`;
+
+  const loc = getSkyLocation();
+  skyLocationInfo.textContent = `📍 ${loc.name} · ${formatCoordLabel(loc.lat, loc.lon)}`;
+
+  const showLines = areConstellationsVisible();
+  constellationsBtn.textContent = showLines ? '✦ 星座连线：开' : '✦ 星座连线：关';
+  constellationsBtn.classList.toggle('is-on', showLines);
+}
+
+function initCityPresets() {
+  CITY_PRESETS.forEach((city) => {
+    const option = document.createElement('option');
+    option.value = city.id;
+    option.textContent = city.name;
+    cityPresetSelect.appendChild(option);
+  });
+  cityPresetSelect.value = CITY_PRESETS[0].id;
+}
+
+initCityPresets();
+syncSkyPanelUI();
+
+// Keep mobile viewport unobstructed by collapsing sky panel on small screens
+if (window.innerWidth <= 720) {
+  skyPanelEl.classList.add('is-collapsed');
+  skyCollapseBtn.textContent = '展开';
+  skyCollapseBtn.setAttribute('aria-expanded', 'false');
+}
+
+skyCollapseBtn.addEventListener('click', () => {
+  const collapsed = skyPanelEl.classList.toggle('is-collapsed');
+  skyCollapseBtn.textContent = collapsed ? '展开' : '收起';
+  skyCollapseBtn.setAttribute('aria-expanded', String(!collapsed));
+});
+
+skyDarknessSlider.addEventListener('input', () => {
+  const value01 = Number(skyDarknessSlider.value) / 100;
+  setSkyDarkness(value01);
+  skyDarknessVal.textContent = `${skyDarknessSlider.value}%`;
+  try {
+    localStorage.setItem(DARKNESS_STORAGE_KEY, String(value01));
+  } catch {
+    // Ignore storage errors
+  }
+});
+
+cityPresetSelect.addEventListener('change', () => {
+  const chosen = CITY_PRESETS.find((c) => c.id === cityPresetSelect.value);
+  if (!chosen) return;
+  setSkyLocation(chosen);
+  syncSkyPanelUI();
+  showToast(`已切换至「${chosen.name}」此刻真实星空 ✨`);
+});
+
+geolocateBtn.addEventListener('click', () => {
+  if (!navigator.geolocation) {
+    showToast('当前浏览器不支持定位，可在下拉框切换城市观星');
+    return;
+  }
+
+  geolocateBtn.disabled = true;
+  geolocateBtn.textContent = '📍 定位中…';
+
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      // Round coordinates to 1 decimal place (~11 km) for user privacy
+      const lat = Math.round(pos.coords.latitude * 10) / 10;
+      const lon = Math.round(pos.coords.longitude * 10) / 10;
+
+      setSkyLocation({ lat, lon, name: '当前位置' });
+
+      let customOption = cityPresetSelect.querySelector('option[value="custom-gps"]');
+      if (!customOption) {
+        customOption = document.createElement('option');
+        customOption.value = 'custom-gps';
+        customOption.textContent = '当前定位';
+        cityPresetSelect.prepend(customOption);
+      }
+      cityPresetSelect.value = 'custom-gps';
+      syncSkyPanelUI();
+
+      geolocateBtn.disabled = false;
+      geolocateBtn.textContent = '📍 定位我的星空';
+      showToast('已根据你的位置同步此刻真实星空 ✨');
+    },
+    () => {
+      geolocateBtn.disabled = false;
+      geolocateBtn.textContent = '📍 定位我的星空';
+      showToast('未获取到定位权限，可在下拉框切换城市观星');
+    },
+    { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 }
+  );
+});
+
+constellationsBtn.addEventListener('click', () => {
+  const next = !areConstellationsVisible();
+  setConstellationsVisible(next);
+  syncSkyPanelUI();
+  showToast(next ? '已显示真实星座连线与方位标' : '已隐藏星座连线');
+});
 
 function syncRemoveModeButton() {
   const active = interaction.isRemoveMode();
@@ -193,6 +334,7 @@ shareBtn.addEventListener('click', async () => {
   const shareUrl = encodeTreeShareUrl({
     lightMode: fairyLights.getMode(),
     snowEnabled: snow.isEnabled(),
+    skyDarkness: getSkyDarkness(),
     ornaments: interaction.exportOrnaments(),
   });
   window.history.replaceState(null, '', shareUrl);

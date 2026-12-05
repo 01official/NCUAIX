@@ -10,9 +10,53 @@
     <div id="app"></div>
 
     <header class="hud-top">
-      <div class="hud-card brand-card">
-        <h1>手作 3D 圣诞树</h1>
-        <p class="hint">左键拖拽旋转 · 滚轮缩放 · 左键贴挂件 · 右键取下挂件</p>
+      <div class="hud-top-left">
+        <div class="hud-card brand-card">
+          <h1>手作 3D 圣诞树</h1>
+          <p class="hint">左键拖拽旋转 · 滚轮缩放 · 左键贴挂件 · 右键取下挂件</p>
+        </div>
+
+        <section class="hud-card sky-panel" id="sky-panel" aria-label="星空控制">
+          <div class="sky-panel-header">
+            <span class="sky-panel-title">🌌 真实星空</span>
+            <button id="btn-sky-collapse" class="sky-collapse-btn" type="button" aria-expanded="true">
+              收起
+            </button>
+          </div>
+          <div class="sky-panel-body">
+            <label class="sky-slider-row" for="sky-darkness-slider">
+              <span class="sky-slider-head">
+                <span>夜空暗度</span>
+                <strong id="sky-darkness-val">72%</strong>
+              </span>
+              <input
+                id="sky-darkness-slider"
+                class="sky-slider"
+                type="range"
+                min="0"
+                max="100"
+                value="72"
+              />
+            </label>
+
+            <div id="sky-location-info" class="sky-location-info">
+              📍 南昌 · 28.7°N, 115.9°E
+            </div>
+
+            <div class="sky-actions-row">
+              <button id="btn-geolocate" class="pill-btn" type="button" title="读取当前经纬度并计算此刻头顶真实星空">
+                📍 定位我的星空
+              </button>
+              <select id="city-preset" class="sky-select" aria-label="切换观星城市"></select>
+            </div>
+
+            <div class="sky-actions-row">
+              <button id="btn-constellations" class="pill-btn is-on" type="button" title="开关星座连线与地平方位标注">
+                ✦ 星座连线：开
+              </button>
+            </div>
+          </div>
+        </section>
       </div>
 
       <div class="hud-top-right">

@@ -30,7 +30,7 @@ function fromBase64Url(b64Url) {
 /**
  * Encode current tree ornaments and atmosphere state into a compact shareable URL.
  */
-export function encodeTreeShareUrl({ lightMode, snowEnabled, ornaments }) {
+export function encodeTreeShareUrl({ lightMode, snowEnabled, skyDarkness, ornaments }) {
   const typeIndexMap = new Map(ORNAMENT_CATALOG.map((item, idx) => [item.id, idx]));
 
   const compactOrnaments = [];
@@ -49,10 +49,16 @@ export function encodeTreeShareUrl({ lightMode, snowEnabled, ornaments }) {
     ]);
   }
 
+  const clampedDarkness =
+    typeof skyDarkness === 'number' && Number.isFinite(skyDarkness)
+      ? Math.max(0, Math.min(100, Math.round(skyDarkness * 100)))
+      : 72;
+
   const payload = {
     v: 1,
     l: VALID_LIGHT_MODES.has(lightMode) ? lightMode : 'warm',
     s: snowEnabled ? 1 : 0,
+    d: clampedDarkness,
     o: compactOrnaments,
   };
 
@@ -81,6 +87,10 @@ export function decodeTreeShareHash(hash) {
 
     const lightMode = VALID_LIGHT_MODES.has(parsed.l) ? parsed.l : 'warm';
     const snowEnabled = parsed.s !== 0;
+    const skyDarkness =
+      typeof parsed.d === 'number' && Number.isFinite(parsed.d)
+        ? Math.max(0, Math.min(100, parsed.d)) / 100
+        : 0.72;
 
     const ornaments = [];
     for (const tuple of parsed.o) {
@@ -109,6 +119,7 @@ export function decodeTreeShareHash(hash) {
     return {
       lightMode,
       snowEnabled,
+      skyDarkness,
       ornaments,
     };
   } catch {
