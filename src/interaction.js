@@ -11,17 +11,21 @@ const Z_AXIS = new THREE.Vector3(0, 0, 1);
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
 /**
- * Set up Raycaster-based click-to-place ornament interaction on tree foliage,
- * with drag-vs-click disambiguation, hover indicator, surface-normal offset,
- * elastic pop-in animation, and localStorage persistence.
+ * Set up Raycaster-based ornament interaction on tree foliage & placed ornaments:
+ * - Left-click foliage: place ornament aligned to surface normal
+ * - Right-click ornament OR Remove Mode click: remove a single ornament
+ * - Drag-vs-click disambiguation (< 6px)
+ * - Elastic pop-in animation, localStorage persistence, and shared tree import/export
  */
 export function setupOrnamentInteraction({
   renderer,
   camera,
   treeGroup,
   foliageMeshes,
+  skipInitialRestore = false,
   onCountChange,
   onNotify,
+  onPlace,
 }) {
   const domElement = renderer.domElement;
   const raycaster = new THREE.Raycaster();
@@ -36,7 +40,10 @@ export function setupOrnamentInteraction({
   treeGroup.add(hoverIndicator);
 
   let selectedType = ORNAMENT_CATALOG[0].id;
-  const placedRecords = []; // { id, type, position, normal, spin, targetScale, mesh }
+  let removeMode = false;
+  let hoveredRemoveRecord = null;
+
+  const placedRecords = []; // { type, position, normal, spin, targetScale, mesh }
   const activePopAnimations = []; // { mesh, targetScale, elapsed, duration }
 
   let isPointerDown = false;
@@ -45,8 +52,11 @@ export function setupOrnamentInteraction({
   let downButton = 0;
   let hasMovedBeyondThreshold = false;
 
-  // Restore saved ornaments on startup
-  restoreFromStorage();
+  if (!skipInitialRestore) {
+    restoreFromStorage();
+  } else {
+    notifyCount();
+  }
 
   function updatePointerCoords(event) {
     const rect = domElement.getBoundingClientRect();
@@ -61,13 +71,27 @@ export function setupOrnamentInteraction({
     return hits.length > 0 ? hits[0] : null;
   }
 
+  function raycastOrnaments(event) {
+    if (ornamentsGroup.children.length === 0) return null;
+    updatePointerCoords(event);
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects(ornamentsGroup.children, true);
+    if (hits.length === 0) return null;
+
+    let obj = hits[0].object;
+    while (obj && obj.parent !== ornamentsGroup) {
+      obj = obj.parent;
+    }
+    if (!obj) return null;
+    return placedRecords.find((item) => item.mesh === obj) || null;
+  }
+
   function computeLocalHit(hit) {
     const worldNormal = hit.face.normal
       .clone()
       .transformDirection(hit.object.matrixWorld)
       .normalize();
 
-    // Ensure world normal faces outward relative to the ray direction
     if (worldNormal.dot(raycaster.ray.direction) > 0) {
       worldNormal.negate();
     }
@@ -80,12 +104,41 @@ export function setupOrnamentInteraction({
     return { localPos, localNormal };
   }
 
+  function clearRemoveHover() {
+    if (hoveredRemoveRecord) {
+      hoveredRemoveRecord.mesh.scale.setScalar(hoveredRemoveRecord.targetScale);
+      hoveredRemoveRecord = null;
+    }
+    domElement.classList.remove('is-removing-ornament');
+  }
+
+  function hideHover() {
+    hoverIndicator.visible = false;
+    domElement.classList.remove('is-hovering-tree');
+  }
+
   function updateHoverState(event) {
     if (isPointerDown && hasMovedBeyondThreshold) {
       hideHover();
+      clearRemoveHover();
       return;
     }
 
+    if (removeMode) {
+      hideHover();
+      const targetRecord = raycastOrnaments(event);
+      if (targetRecord !== hoveredRemoveRecord) {
+        clearRemoveHover();
+        if (targetRecord) {
+          hoveredRemoveRecord = targetRecord;
+          hoveredRemoveRecord.mesh.scale.setScalar(hoveredRemoveRecord.targetScale * 1.18);
+          domElement.classList.add('is-removing-ornament');
+        }
+      }
+      return;
+    }
+
+    clearRemoveHover();
     const hit = raycastFoliage(event);
     if (!hit) {
       hideHover();
@@ -99,13 +152,34 @@ export function setupOrnamentInteraction({
     domElement.classList.add('is-hovering-tree');
   }
 
-  function hideHover() {
-    hoverIndicator.visible = false;
-    domElement.classList.remove('is-hovering-tree');
+  function removeSpecificRecord(record) {
+    const index = placedRecords.indexOf(record);
+    if (index === -1) return false;
+
+    if (hoveredRemoveRecord === record) {
+      hoveredRemoveRecord = null;
+      domElement.classList.remove('is-removing-ornament');
+    }
+
+    for (let i = activePopAnimations.length - 1; i >= 0; i--) {
+      if (activePopAnimations[i].mesh === record.mesh) {
+        activePopAnimations.splice(i, 1);
+      }
+    }
+
+    placedRecords.splice(index, 1);
+    ornamentsGroup.remove(record.mesh);
+    disposeObjectResources(record.mesh);
+    saveToStorage();
+    notifyCount();
+
+    const config = getOrnamentConfig(record.type);
+    onNotify?.(`已取下「${config.name}」`);
+    return true;
   }
 
   function onPointerDown(event) {
-    if (event.button !== 0 && event.pointerType === 'mouse') return;
+    if (event.pointerType === 'mouse' && event.button !== 0 && event.button !== 2) return;
     isPointerDown = true;
     downX = event.clientX;
     downY = event.clientY;
@@ -128,30 +202,40 @@ export function setupOrnamentInteraction({
     isPointerDown = false;
 
     const dist = Math.hypot(event.clientX - downX, event.clientY - downY);
-    const isPrimary = downButton === 0 || event.pointerType !== 'mouse';
+    const isGenuineClick = !hasMovedBeyondThreshold && dist < CLICK_MOVE_THRESHOLD_PX;
 
-    // Only place an ornament if it was a genuine click/tap, not an orbit drag
-    if (isPrimary && !hasMovedBeyondThreshold && dist < CLICK_MOVE_THRESHOLD_PX) {
-      const hit = raycastFoliage(event);
-      if (hit) {
-        const { localPos, localNormal } = computeLocalHit(hit);
-        const config = getOrnamentConfig(selectedType);
-        const offsetPos = localPos.clone().addScaledVector(localNormal, config.surfaceOffset);
-        const spin = (Math.random() - 0.5) * 0.7;
+    if (isGenuineClick) {
+      const isRightClick = event.pointerType === 'mouse' && downButton === 2;
+      const isPrimary = downButton === 0 || event.pointerType !== 'mouse';
 
-        placeOrnamentRecord(
-          {
-            type: config.id,
-            position: [offsetPos.x, offsetPos.y, offsetPos.z],
-            normal: [localNormal.x, localNormal.y, localNormal.z],
-            spin,
-            targetScale: config.defaultScale,
-          },
-          true
-        );
+      if (isRightClick || (removeMode && isPrimary)) {
+        const targetRecord = raycastOrnaments(event);
+        if (targetRecord) {
+          removeSpecificRecord(targetRecord);
+        }
+      } else if (isPrimary && !removeMode) {
+        const hit = raycastFoliage(event);
+        if (hit) {
+          const { localPos, localNormal } = computeLocalHit(hit);
+          const config = getOrnamentConfig(selectedType);
+          const offsetPos = localPos.clone().addScaledVector(localNormal, config.surfaceOffset);
+          const spin = (Math.random() - 0.5) * 0.7;
 
-        saveToStorage();
-        notifyCount();
+          placeOrnamentRecord(
+            {
+              type: config.id,
+              position: [offsetPos.x, offsetPos.y, offsetPos.z],
+              normal: [localNormal.x, localNormal.y, localNormal.z],
+              spin,
+              targetScale: config.defaultScale,
+            },
+            true
+          );
+
+          saveToStorage();
+          notifyCount();
+          onPlace?.(config);
+        }
       }
     }
 
@@ -163,14 +247,20 @@ export function setupOrnamentInteraction({
     isPointerDown = false;
     hasMovedBeyondThreshold = false;
     hideHover();
+    clearRemoveHover();
+  }
+
+  function onContextMenu(event) {
+    event.preventDefault();
   }
 
   domElement.addEventListener('pointerdown', onPointerDown);
   domElement.addEventListener('pointermove', onPointerMove);
   domElement.addEventListener('pointerup', onPointerUp);
   domElement.addEventListener('pointerleave', onPointerLeave);
+  domElement.addEventListener('contextmenu', onContextMenu);
 
-  function placeOrnamentRecord(data, animate) {
+  function placeOrnamentRecord(data, animate, staggerDelay = 0) {
     const config = getOrnamentConfig(data.type);
     const mesh = createOrnamentMesh(config.id);
 
@@ -184,7 +274,6 @@ export function setupOrnamentInteraction({
       mesh.quaternion.setFromUnitVectors(Z_AXIS, normal);
       mesh.rotateOnAxis(Z_AXIS, data.spin * 0.45);
     } else {
-      // Hanging ornaments stay upright along Y, oriented outward around Y
       const yaw = Math.atan2(normal.x, normal.z);
       mesh.quaternion.setFromAxisAngle(Y_AXIS, yaw + data.spin);
     }
@@ -194,7 +283,7 @@ export function setupOrnamentInteraction({
       activePopAnimations.push({
         mesh,
         targetScale,
-        elapsed: 0,
+        elapsed: -staggerDelay,
         duration: 0.34,
       });
     } else {
@@ -212,15 +301,19 @@ export function setupOrnamentInteraction({
     });
   }
 
+  function clearMeshesOnly() {
+    clearRemoveHover();
+    while (placedRecords.length > 0) {
+      const item = placedRecords.pop();
+      ornamentsGroup.remove(item.mesh);
+      disposeObjectResources(item.mesh);
+    }
+    activePopAnimations.length = 0;
+  }
+
   function saveToStorage() {
     try {
-      const serialized = placedRecords.map((item) => ({
-        type: item.type,
-        position: item.position,
-        normal: item.normal,
-        spin: item.spin,
-        targetScale: item.targetScale,
-      }));
+      const serialized = exportOrnaments();
       localStorage.setItem(STORAGE_KEY, JSON.stringify(serialized));
     } catch {
       // Ignore storage quota or private-mode errors gracefully
@@ -266,6 +359,26 @@ export function setupOrnamentInteraction({
     notifyCount();
   }
 
+  function exportOrnaments() {
+    return placedRecords.map((item) => ({
+      type: item.type,
+      position: item.position,
+      normal: item.normal,
+      spin: item.spin,
+      targetScale: item.targetScale,
+    }));
+  }
+
+  function loadSharedOrnaments(list) {
+    clearMeshesOnly();
+    if (Array.isArray(list)) {
+      list.forEach((item, index) => {
+        placeOrnamentRecord(item, true, Math.min(index * 0.035, 0.8));
+      });
+    }
+    notifyCount();
+  }
+
   function notifyCount() {
     onCountChange?.(placedRecords.length);
   }
@@ -278,9 +391,30 @@ export function setupOrnamentInteraction({
     return selectedType;
   }
 
+  function setRemoveMode(enabled) {
+    removeMode = Boolean(enabled);
+    if (!removeMode) {
+      clearRemoveHover();
+    } else {
+      hideHover();
+    }
+  }
+
+  function isRemoveMode() {
+    return removeMode;
+  }
+
   function undo() {
     if (placedRecords.length === 0) return false;
     const removed = placedRecords.pop();
+    if (hoveredRemoveRecord === removed) {
+      clearRemoveHover();
+    }
+    for (let i = activePopAnimations.length - 1; i >= 0; i--) {
+      if (activePopAnimations[i].mesh === removed.mesh) {
+        activePopAnimations.splice(i, 1);
+      }
+    }
     ornamentsGroup.remove(removed.mesh);
     disposeObjectResources(removed.mesh);
     saveToStorage();
@@ -291,12 +425,7 @@ export function setupOrnamentInteraction({
 
   function clearAll() {
     if (placedRecords.length === 0) return false;
-    while (placedRecords.length > 0) {
-      const item = placedRecords.pop();
-      ornamentsGroup.remove(item.mesh);
-      disposeObjectResources(item.mesh);
-    }
-    activePopAnimations.length = 0;
+    clearMeshesOnly();
     saveToStorage();
     notifyCount();
     onNotify?.('已清空树上的全部挂件');
@@ -316,8 +445,9 @@ export function setupOrnamentInteraction({
     for (let i = activePopAnimations.length - 1; i >= 0; i--) {
       const anim = activePopAnimations[i];
       anim.elapsed += dt;
+      if (anim.elapsed < 0) continue;
+
       const t = Math.min(anim.elapsed / anim.duration, 1);
-      // Elastic ease-out overshoot for tactile placement feel
       const eased = easeOutBack(t);
       anim.mesh.scale.setScalar(Math.max(0.01, anim.targetScale * eased));
 
@@ -333,15 +463,21 @@ export function setupOrnamentInteraction({
     domElement.removeEventListener('pointermove', onPointerMove);
     domElement.removeEventListener('pointerup', onPointerUp);
     domElement.removeEventListener('pointerleave', onPointerLeave);
+    domElement.removeEventListener('contextmenu', onContextMenu);
     hideHover();
+    clearRemoveHover();
   }
 
   return {
     setSelectedType,
     getSelectedType,
+    setRemoveMode,
+    isRemoveMode,
     undo,
     clearAll,
     getCount,
+    exportOrnaments,
+    loadSharedOrnaments,
     update,
     dispose,
   };

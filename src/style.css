@@ -54,6 +54,10 @@ body {
   cursor: copy;
 }
 
+#app canvas.is-removing-ornament {
+  cursor: pointer;
+}
+
 .hud-top,
 .hud-bottom {
   position: fixed;
@@ -292,6 +296,12 @@ body.ui-hidden .btn-show-ui:hover {
 .action-btn.action-danger:hover:not(:disabled) {
   background: var(--danger-tint);
   border-color: var(--danger-border);
+}
+
+.action-btn.is-remove-active {
+  border-color: rgba(239, 91, 91, 0.72);
+  background: rgba(239, 91, 91, 0.22);
+  box-shadow: 0 0 12px rgba(239, 91, 91, 0.28);
 }
 
 .toast {

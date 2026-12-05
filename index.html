@@ -12,7 +12,7 @@
     <header class="hud-top">
       <div class="hud-card brand-card">
         <h1>手作 3D 圣诞树</h1>
-        <p class="hint">左键拖拽 360° 旋转 · 滚轮缩放 · 点击树身贴挂件</p>
+        <p class="hint">左键拖拽旋转 · 滚轮缩放 · 左键贴挂件 · 右键取下挂件</p>
       </div>
 
       <div class="hud-top-right">
@@ -25,6 +25,12 @@
           </button>
           <button id="btn-autorotate" class="pill-btn is-on" type="button" title="开关自动旋转">
             🔄 自动旋转：开
+          </button>
+          <button id="btn-music" class="pill-btn" type="button" title="开关圣诞八音盒">
+            🎵 八音盒：关
+          </button>
+          <button id="btn-share" class="pill-btn" type="button" title="生成并复制专属圣诞树分享链接">
+            🔗 分享我的树
           </button>
           <button id="btn-screenshot" class="pill-btn" type="button" title="保存当前画面截图">
             📸 拍照
@@ -59,6 +65,9 @@
         ></div>
         <div class="divider" aria-hidden="true"></div>
         <div class="action-group">
+          <button id="btn-remove-mode" class="action-btn" type="button" title="点击单个挂件即可取下（桌面端也可直接右键点击）">
+            移除模式
+          </button>
           <button id="btn-undo" class="action-btn" type="button" title="撤销上一个挂件 (Ctrl+Z)">
             撤销
           </button>
