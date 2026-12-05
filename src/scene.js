@@ -6,8 +6,23 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { createNightSky } from './sky.js';
 
-const INITIAL_CAMERA_POS = new THREE.Vector3(0, 3.2, 9.5);
 const INITIAL_TARGET = new THREE.Vector3(0, 2.3, 0);
+
+function getAdaptivePixelRatio() {
+  const isCoarseOrNarrow =
+    window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth <= 768;
+  return Math.min(window.devicePixelRatio || 1, isCoarseOrNarrow ? 1.5 : 2);
+}
+
+function computeInitialCameraPos(w, h) {
+  const aspect = w / Math.max(h, 1);
+  if (aspect < 0.85) {
+    // Pull back on tall narrow portrait phones so the full tree, gifts, and star fit comfortably
+    const z = Math.min(14.8, 9.5 * (0.85 / Math.max(aspect, 0.42)));
+    return new THREE.Vector3(0, 3.35, z);
+  }
+  return new THREE.Vector3(0, 3.2, 9.5);
+}
 
 /**
  * Create the WebGL scene, camera, renderer, OrbitControls, UnrealBloomPass composer,
@@ -21,15 +36,18 @@ export function createScene(container) {
   scene.background = new THREE.Color(0x071124);
   scene.fog = new THREE.FogExp2(0x071124, 0.03);
 
+  const isMobileViewport =
+    window.matchMedia?.('(pointer: coarse)').matches || width <= 768;
+
   const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 160);
-  camera.position.copy(INITIAL_CAMERA_POS);
+  camera.position.copy(computeInitialCameraPos(width, height));
 
   const renderer = new THREE.WebGLRenderer({
     antialias: true,
     powerPreference: 'high-performance',
   });
   renderer.setSize(width, height);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(getAdaptivePixelRatio());
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -41,7 +59,7 @@ export function createScene(container) {
   controls.dampingFactor = 0.06;
   controls.target.copy(INITIAL_TARGET);
   controls.minDistance = 4.2;
-  controls.maxDistance = 16;
+  controls.maxDistance = width / Math.max(height, 1) < 0.85 ? 20 : 16;
   controls.maxPolarAngle = Math.PI * 0.53;
   controls.enablePan = false;
   controls.autoRotate = true;
@@ -70,7 +88,8 @@ export function createScene(container) {
   const keyLight = new THREE.DirectionalLight(0xfff0d4, 1.75);
   keyLight.position.set(5.5, 9.5, 6.5);
   keyLight.castShadow = true;
-  keyLight.shadow.mapSize.set(2048, 2048);
+  const shadowSize = isMobileViewport ? 1024 : 2048;
+  keyLight.shadow.mapSize.set(shadowSize, shadowSize);
   keyLight.shadow.camera.near = 1;
   keyLight.shadow.camera.far = 28;
   keyLight.shadow.camera.left = -5.5;
@@ -107,9 +126,10 @@ export function createScene(container) {
   function onResize() {
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
-    const nextPixelRatio = Math.min(window.devicePixelRatio, 2);
+    const nextPixelRatio = getAdaptivePixelRatio();
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    controls.maxDistance = w / Math.max(h, 1) < 0.85 ? 20 : 16;
     renderer.setSize(w, h);
     renderer.setPixelRatio(nextPixelRatio);
     nightSky.setPixelRatio(nextPixelRatio);
@@ -120,7 +140,9 @@ export function createScene(container) {
   window.addEventListener('resize', onResize);
 
   function resetView() {
-    camera.position.copy(INITIAL_CAMERA_POS);
+    const w = container.clientWidth || window.innerWidth;
+    const h = container.clientHeight || window.innerHeight;
+    camera.position.copy(computeInitialCameraPos(w, h));
     controls.target.copy(INITIAL_TARGET);
     controls.update();
   }
@@ -169,7 +191,24 @@ export function createScene(container) {
 
   function captureScreenshot() {
     composer.render();
-    const dataUrl = renderer.domElement.toDataURL('image/png');
+    const canvas = renderer.domElement;
+
+    if (typeof canvas.toBlob === 'function') {
+      canvas.toBlob((blob) => {
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'christmas-tree-3d.png';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+      }, 'image/png');
+      return;
+    }
+
+    const dataUrl = canvas.toDataURL('image/png');
     const link = document.createElement('a');
     link.href = dataUrl;
     link.download = 'christmas-tree-3d.png';

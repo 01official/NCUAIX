@@ -2,7 +2,12 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#071124" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
     <title>手作 3D 圣诞树 · 装饰互动</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
@@ -12,7 +17,38 @@
     <header class="hud-top">
       <div class="hud-top-left">
         <div class="hud-card brand-card">
-          <h1>手作 3D 圣诞树</h1>
+          <div class="brand-row">
+            <h1>手作 3D 圣诞树</h1>
+            <div class="mobile-quick-actions">
+              <span class="mobile-count" aria-label="已挂装饰数量">
+                🎄 <strong id="ornament-count-mobile">0</strong>
+              </span>
+              <button
+                id="btn-mobile-sky"
+                class="mobile-toggle-btn"
+                type="button"
+                aria-expanded="false"
+              >
+                🌌 星空
+              </button>
+              <button
+                id="btn-mobile-atmo"
+                class="mobile-toggle-btn"
+                type="button"
+                aria-expanded="false"
+              >
+                ✨ 控制
+              </button>
+              <button
+                id="btn-mobile-clean"
+                class="mobile-toggle-btn"
+                type="button"
+                title="隐藏界面"
+              >
+                纯净
+              </button>
+            </div>
+          </div>
           <p class="hint">左键拖拽旋转 · 滚轮缩放 · 左键贴挂件 · 右键取下挂件</p>
         </div>
 

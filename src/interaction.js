@@ -6,7 +6,8 @@ import {
 } from './ornaments.js';
 
 const STORAGE_KEY = 'ncuaix_christmas_tree_ornaments_v1';
-const CLICK_MOVE_THRESHOLD_PX = 6;
+const CLICK_MOVE_THRESHOLD_MOUSE_PX = 6;
+const CLICK_MOVE_THRESHOLD_TOUCH_PX = 12;
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
@@ -46,6 +47,8 @@ export function setupOrnamentInteraction({
   const placedRecords = []; // { type, position, normal, spin, targetScale, mesh }
   const activePopAnimations = []; // { mesh, targetScale, elapsed, duration }
 
+  const activePointers = new Set();
+  let hadMultiTouch = false;
   let isPointerDown = false;
   let downX = 0;
   let downY = 0;
@@ -179,7 +182,19 @@ export function setupOrnamentInteraction({
   }
 
   function onPointerDown(event) {
+    activePointers.add(event.pointerId);
+    if (activePointers.size > 1) {
+      // Multi-finger pinch/zoom: cancel any pending tap placement or removal
+      hadMultiTouch = true;
+      isPointerDown = false;
+      hasMovedBeyondThreshold = true;
+      hideHover();
+      clearRemoveHover();
+      return;
+    }
+
     if (event.pointerType === 'mouse' && event.button !== 0 && event.button !== 2) return;
+    hadMultiTouch = false;
     isPointerDown = true;
     downX = event.clientX;
     downY = event.clientY;
@@ -188,21 +203,44 @@ export function setupOrnamentInteraction({
   }
 
   function onPointerMove(event) {
+    const threshold =
+      event.pointerType === 'touch'
+        ? CLICK_MOVE_THRESHOLD_TOUCH_PX
+        : CLICK_MOVE_THRESHOLD_MOUSE_PX;
+
     if (isPointerDown) {
       const dist = Math.hypot(event.clientX - downX, event.clientY - downY);
-      if (dist >= CLICK_MOVE_THRESHOLD_PX) {
+      if (dist >= threshold) {
         hasMovedBeyondThreshold = true;
       }
     }
+
+    // Skip hover ring/highlight on touch devices so no floating indicator lingers
+    if (event.pointerType === 'touch') return;
     updateHoverState(event);
   }
 
   function onPointerUp(event) {
+    activePointers.delete(event.pointerId);
+
+    if (hadMultiTouch || activePointers.size > 0) {
+      isPointerDown = false;
+      hasMovedBeyondThreshold = false;
+      if (activePointers.size === 0) {
+        hadMultiTouch = false;
+      }
+      return;
+    }
+
     if (!isPointerDown) return;
     isPointerDown = false;
 
+    const threshold =
+      event.pointerType === 'touch'
+        ? CLICK_MOVE_THRESHOLD_TOUCH_PX
+        : CLICK_MOVE_THRESHOLD_MOUSE_PX;
     const dist = Math.hypot(event.clientX - downX, event.clientY - downY);
-    const isGenuineClick = !hasMovedBeyondThreshold && dist < CLICK_MOVE_THRESHOLD_PX;
+    const isGenuineClick = !hasMovedBeyondThreshold && dist < threshold;
 
     if (isGenuineClick) {
       const isRightClick = event.pointerType === 'mouse' && downButton === 2;
@@ -240,7 +278,20 @@ export function setupOrnamentInteraction({
     }
 
     hasMovedBeyondThreshold = false;
-    updateHoverState(event);
+    if (event.pointerType !== 'touch') {
+      updateHoverState(event);
+    }
+  }
+
+  function onPointerCancel(event) {
+    activePointers.delete(event.pointerId);
+    isPointerDown = false;
+    hasMovedBeyondThreshold = false;
+    if (activePointers.size === 0) {
+      hadMultiTouch = false;
+    }
+    hideHover();
+    clearRemoveHover();
   }
 
   function onPointerLeave() {
@@ -257,6 +308,7 @@ export function setupOrnamentInteraction({
   domElement.addEventListener('pointerdown', onPointerDown);
   domElement.addEventListener('pointermove', onPointerMove);
   domElement.addEventListener('pointerup', onPointerUp);
+  domElement.addEventListener('pointercancel', onPointerCancel);
   domElement.addEventListener('pointerleave', onPointerLeave);
   domElement.addEventListener('contextmenu', onContextMenu);
 
@@ -462,6 +514,7 @@ export function setupOrnamentInteraction({
     domElement.removeEventListener('pointerdown', onPointerDown);
     domElement.removeEventListener('pointermove', onPointerMove);
     domElement.removeEventListener('pointerup', onPointerUp);
+    domElement.removeEventListener('pointercancel', onPointerCancel);
     domElement.removeEventListener('pointerleave', onPointerLeave);
     domElement.removeEventListener('contextmenu', onContextMenu);
     hideHover();

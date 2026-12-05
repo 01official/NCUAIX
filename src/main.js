@@ -14,6 +14,7 @@ const DARKNESS_STORAGE_KEY = 'ncuaix_sky_darkness_v1';
 const appContainer = document.getElementById('app');
 const pickerEl = document.getElementById('ornament-picker');
 const countEl = document.getElementById('ornament-count');
+const mobileCountEl = document.getElementById('ornament-count-mobile');
 const removeModeBtn = document.getElementById('btn-remove-mode');
 const undoBtn = document.getElementById('btn-undo');
 const clearBtn = document.getElementById('btn-clear');
@@ -29,6 +30,10 @@ const hideUiBtn = document.getElementById('btn-hide-ui');
 const showUiBtn = document.getElementById('btn-show-ui');
 
 const skyPanelEl = document.getElementById('sky-panel');
+const hudTopRightEl = document.querySelector('.hud-top-right');
+const mobileSkyBtn = document.getElementById('btn-mobile-sky');
+const mobileAtmoBtn = document.getElementById('btn-mobile-atmo');
+const mobileCleanBtn = document.getElementById('btn-mobile-clean');
 const skyCollapseBtn = document.getElementById('btn-sky-collapse');
 const skyDarknessSlider = document.getElementById('sky-darkness-slider');
 const skyDarknessVal = document.getElementById('sky-darkness-val');
@@ -82,7 +87,11 @@ const musicBox = createMusicBox();
 const sharedData = decodeTreeShareHash(window.location.hash);
 
 function updateCountUI(count) {
-  countEl.textContent = String(count);
+  const text = String(count);
+  countEl.textContent = text;
+  if (mobileCountEl) {
+    mobileCountEl.textContent = text;
+  }
   undoBtn.disabled = count === 0;
   clearBtn.disabled = count === 0;
 }
@@ -148,12 +157,42 @@ function initCityPresets() {
 initCityPresets();
 syncSkyPanelUI();
 
-// Keep mobile viewport unobstructed by collapsing sky panel on small screens
-if (window.innerWidth <= 720) {
-  skyPanelEl.classList.add('is-collapsed');
-  skyCollapseBtn.textContent = '展开';
-  skyCollapseBtn.setAttribute('aria-expanded', 'false');
+function closeMobileDrawers() {
+  skyPanelEl.classList.remove('is-mobile-open');
+  hudTopRightEl?.classList.remove('is-mobile-open');
+  mobileSkyBtn?.classList.remove('is-active');
+  mobileAtmoBtn?.classList.remove('is-active');
+  mobileSkyBtn?.setAttribute('aria-expanded', 'false');
+  mobileAtmoBtn?.setAttribute('aria-expanded', 'false');
 }
+
+mobileSkyBtn?.addEventListener('click', () => {
+  const willOpen = !skyPanelEl.classList.contains('is-mobile-open');
+  closeMobileDrawers();
+  if (willOpen) {
+    skyPanelEl.classList.add('is-mobile-open');
+    mobileSkyBtn.classList.add('is-active');
+    mobileSkyBtn.setAttribute('aria-expanded', 'true');
+  }
+});
+
+mobileAtmoBtn?.addEventListener('click', () => {
+  const willOpen = !hudTopRightEl?.classList.contains('is-mobile-open');
+  closeMobileDrawers();
+  if (willOpen && hudTopRightEl) {
+    hudTopRightEl.classList.add('is-mobile-open');
+    mobileAtmoBtn.classList.add('is-active');
+    mobileAtmoBtn.setAttribute('aria-expanded', 'true');
+  }
+});
+
+mobileCleanBtn?.addEventListener('click', () => {
+  closeMobileDrawers();
+  toggleCleanMode(true);
+});
+
+// Close any open mobile drawer when tapping/interacting with the 3D canvas
+renderer.domElement.addEventListener('pointerdown', closeMobileDrawers);
 
 skyCollapseBtn.addEventListener('click', () => {
   const collapsed = skyPanelEl.classList.toggle('is-collapsed');
