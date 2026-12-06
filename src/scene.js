@@ -34,7 +34,7 @@ export function createScene(container) {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x071124);
-  scene.fog = new THREE.FogExp2(0x071124, 0.03);
+  scene.fog = new THREE.FogExp2(0x071124, 0.022);
 
   const isMobileViewport =
     window.matchMedia?.('(pointer: coarse)').matches || width <= 768;
@@ -60,20 +60,20 @@ export function createScene(container) {
   controls.target.copy(INITIAL_TARGET);
   controls.minDistance = 4.2;
   controls.maxDistance = width / Math.max(height, 1) < 0.85 ? 20 : 16;
-  controls.maxPolarAngle = Math.PI * 0.53;
+  controls.maxPolarAngle = Math.PI * 0.485;
   controls.enablePan = false;
   controls.autoRotate = true;
   controls.autoRotateSpeed = 0.75;
   controls.update();
 
-  // Post-processing pipeline with high-threshold UnrealBloomPass so only glowing lights bloom
+  // Restrained filmic bloom so micro-LEDs and brass facets shimmer without blowing out
   const composer = new EffectComposer(renderer);
   const renderPass = new RenderPass(scene, camera);
   const bloomPass = new UnrealBloomPass(
     new THREE.Vector2(width, height),
-    0.65,
-    0.55,
-    0.86
+    0.38,
+    0.42,
+    0.9
   );
   const outputPass = new OutputPass();
   composer.addPass(renderPass);
@@ -81,11 +81,11 @@ export function createScene(container) {
   composer.addPass(outputPass);
 
   // Ambient sky-to-snow hemisphere fill
-  const hemiLight = new THREE.HemisphereLight(0x8bb8ff, 0x162238, 0.7);
+  const hemiLight = new THREE.HemisphereLight(0x7ca2d6, 0x151e2e, 0.52);
   scene.add(hemiLight);
 
-  // Warm key light casting crisp soft shadows across the tree
-  const keyLight = new THREE.DirectionalLight(0xfff0d4, 1.75);
+  // Warm winter key light casting crisp soft shadows across layered boughs
+  const keyLight = new THREE.DirectionalLight(0xf8e8cf, 1.45);
   keyLight.position.set(5.5, 9.5, 6.5);
   keyLight.castShadow = true;
   const shadowSize = isMobileViewport ? 1024 : 2048;
@@ -100,13 +100,13 @@ export function createScene(container) {
   scene.add(keyLight);
 
   // Cool moonlight rim from behind to separate silhouette from night sky
-  const rimLight = new THREE.DirectionalLight(0x6fa8ff, 0.9);
+  const rimLight = new THREE.DirectionalLight(0x6c93c9, 0.85);
   rimLight.position.set(-6, 6, -6.5);
   scene.add(rimLight);
 
-  // Soft golden glow near the tree topper
-  const topperGlow = new THREE.PointLight(0xffd27a, 1.45, 9, 1.8);
-  topperGlow.position.set(0, 5.25, 0.25);
+  // Soft warm glow near the tree topper
+  const topperGlow = new THREE.PointLight(0xffcf80, 0.95, 8, 1.8);
+  topperGlow.position.set(0, 5.2, 0.22);
   scene.add(topperGlow);
 
   // Layered location-aware night sky, real constellations, and shooting stars
@@ -118,7 +118,7 @@ export function createScene(container) {
     const horizon = nightSky.getHorizonColor();
     scene.background.copy(horizon);
     scene.fog.color.copy(horizon);
-    hemiLight.intensity = THREE.MathUtils.lerp(0.95, 0.55, darkness);
+    hemiLight.intensity = THREE.MathUtils.lerp(0.78, 0.42, darkness);
   }
 
   syncEnvironmentToDarkness();

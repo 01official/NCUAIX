@@ -55,6 +55,15 @@ function showToast(message) {
   }, 2100);
 }
 
+function setBtnLabel(btn, text) {
+  const label = btn?.querySelector('.btn-label');
+  if (label) {
+    label.textContent = text;
+  } else if (btn) {
+    btn.textContent = text;
+  }
+}
+
 const {
   scene,
   camera,
@@ -108,7 +117,7 @@ const interaction = setupOrnamentInteraction({
 });
 
 // Restore saved sky darkness unless overridden by a shared URL
-let initialDarkness = 0.72;
+let initialDarkness = 0.78;
 try {
   const savedDarkness = localStorage.getItem(DARKNESS_STORAGE_KEY);
   if (savedDarkness !== null) {
@@ -126,7 +135,7 @@ if (sharedData) {
   snow.setEnabled(sharedData.snowEnabled);
   initialDarkness = sharedData.skyDarkness;
   interaction.loadSharedOrnaments(sharedData.ornaments);
-  showToast('已加载分享的圣诞树装扮 🎄');
+  showToast('已加载分享的圣诞树装扮');
 }
 
 setSkyDarkness(initialDarkness);
@@ -137,10 +146,10 @@ function syncSkyPanelUI() {
   skyDarknessVal.textContent = `${pct}%`;
 
   const loc = getSkyLocation();
-  skyLocationInfo.textContent = `📍 ${loc.name} · ${formatCoordLabel(loc.lat, loc.lon)}`;
+  skyLocationInfo.textContent = `${loc.name} · ${formatCoordLabel(loc.lat, loc.lon)}`;
 
   const showLines = areConstellationsVisible();
-  constellationsBtn.textContent = showLines ? '✦ 星座连线：开' : '✦ 星座连线：关';
+  setBtnLabel(constellationsBtn, showLines ? '星座连线 · 开' : '星座连线 · 关');
   constellationsBtn.classList.toggle('is-on', showLines);
 }
 
@@ -216,7 +225,7 @@ cityPresetSelect.addEventListener('change', () => {
   if (!chosen) return;
   setSkyLocation(chosen);
   syncSkyPanelUI();
-  showToast(`已切换至「${chosen.name}」此刻真实星空 ✨`);
+  showToast(`已切换至「${chosen.name}」此刻星空`);
 });
 
 geolocateBtn.addEventListener('click', () => {
@@ -226,7 +235,7 @@ geolocateBtn.addEventListener('click', () => {
   }
 
   geolocateBtn.disabled = true;
-  geolocateBtn.textContent = '📍 定位中…';
+  setBtnLabel(geolocateBtn, '定位中…');
 
   navigator.geolocation.getCurrentPosition(
     (pos) => {
@@ -247,12 +256,12 @@ geolocateBtn.addEventListener('click', () => {
       syncSkyPanelUI();
 
       geolocateBtn.disabled = false;
-      geolocateBtn.textContent = '📍 定位我的星空';
-      showToast('已根据你的位置同步此刻真实星空 ✨');
+      setBtnLabel(geolocateBtn, '定位星空');
+      showToast('已同步你此刻头顶的真实星空');
     },
     () => {
       geolocateBtn.disabled = false;
-      geolocateBtn.textContent = '📍 定位我的星空';
+      setBtnLabel(geolocateBtn, '定位星空');
       showToast('未获取到定位权限，可在下拉框切换城市观星');
     },
     { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 }
@@ -272,7 +281,7 @@ function syncRemoveModeButton() {
   removeModeBtn.textContent = active ? '移除中…' : '移除模式';
 }
 
-// Dynamically build the ornament picker from ORNAMENT_CATALOG
+// Dynamically build the ornament picker from ORNAMENT_CATALOG (single color-glaze bead + label)
 function renderOrnamentPicker() {
   const buttons = [];
 
@@ -287,19 +296,14 @@ function renderOrnamentPicker() {
     btn.classList.toggle('is-active', isSelected);
     btn.setAttribute('aria-checked', String(isSelected));
 
-    const swatch = document.createElement('span');
-    swatch.className = 'ornament-swatch';
-    swatch.style.backgroundColor = item.swatch;
-    swatch.style.color = item.swatch;
-
-    const icon = document.createElement('span');
-    icon.className = 'ornament-icon';
-    icon.textContent = item.icon;
+    const bead = document.createElement('span');
+    bead.className = 'ornament-bead';
+    bead.style.backgroundColor = item.swatch;
 
     const label = document.createElement('span');
     label.textContent = item.name;
 
-    btn.append(swatch, icon, label);
+    btn.append(bead, label);
 
     btn.addEventListener('click', () => {
       interaction.setSelectedType(item.id);
@@ -325,19 +329,19 @@ syncRemoveModeButton();
 function syncAtmosphereButtons() {
   const lightMode = fairyLights.getMode();
   const lightLabel = fairyLights.getModeLabel();
-  lightModeBtn.textContent = lightMode === 'off' ? `💡 ${lightLabel}` : `✨ ${lightLabel}`;
+  setBtnLabel(lightModeBtn, lightLabel);
   lightModeBtn.classList.toggle('is-on', lightMode !== 'off');
 
   const snowOn = snow.isEnabled();
-  snowBtn.textContent = snowOn ? '❄️ 飘雪：开' : '❄️ 飘雪：关';
+  setBtnLabel(snowBtn, snowOn ? '飘雪 · 开' : '飘雪 · 关');
   snowBtn.classList.toggle('is-on', snowOn);
 
   const rotateOn = isAutoRotate();
-  autoRotateBtn.textContent = rotateOn ? '🔄 自动旋转：开' : '🔄 自动旋转：关';
+  setBtnLabel(autoRotateBtn, rotateOn ? '环视 · 开' : '环视 · 关');
   autoRotateBtn.classList.toggle('is-on', rotateOn);
 
   const musicOn = musicBox.isEnabled();
-  musicBtn.textContent = musicOn ? '🎵 八音盒：开' : '🎵 八音盒：关';
+  setBtnLabel(musicBtn, musicOn ? '八音盒 · 开' : '八音盒 · 关');
   musicBtn.classList.toggle('is-on', musicOn);
 }
 
@@ -360,13 +364,13 @@ autoRotateBtn.addEventListener('click', () => {
   const next = !isAutoRotate();
   setAutoRotate(next);
   syncAtmosphereButtons();
-  showToast(next ? '已开启自动旋转' : '已关闭自动旋转');
+  showToast(next ? '已开启自动环视' : '已关闭自动环视');
 });
 
 musicBtn.addEventListener('click', async () => {
   const next = await musicBox.toggle();
   syncAtmosphereButtons();
-  showToast(next ? '已开启圣诞八音盒 🎵' : '已暂停八音盒');
+  showToast(next ? '已开启圣诞八音盒' : '已暂停八音盒');
 });
 
 shareBtn.addEventListener('click', async () => {
@@ -381,7 +385,7 @@ shareBtn.addEventListener('click', async () => {
   try {
     if (navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(shareUrl);
-      showToast('专属分享链接已复制，发给朋友即可看到你的圣诞树！');
+      showToast('专属分享链接已复制，发给朋友即可看到你的圣诞树');
       return;
     }
   } catch {
@@ -392,7 +396,7 @@ shareBtn.addEventListener('click', async () => {
 
 screenshotBtn.addEventListener('click', () => {
   captureScreenshot();
-  showToast('已保存圣诞树高清截图');
+  showToast('已保存当前画面留影');
 });
 
 function toggleCleanMode(forceHidden) {
@@ -415,7 +419,7 @@ removeModeBtn.addEventListener('click', () => {
   const next = !interaction.isRemoveMode();
   interaction.setRemoveMode(next);
   syncRemoveModeButton();
-  showToast(next ? '点击树上任意挂件即可取下' : '已切回贴挂件模式');
+  showToast(next ? '轻点树上挂件即可取下' : '已切回装扮模式');
 });
 
 undoBtn.addEventListener('click', () => {
@@ -454,7 +458,7 @@ function animate() {
   const dt = Math.min(clock.getDelta(), 0.05);
   elapsed += dt;
 
-  topStar.rotation.y += dt * 0.6;
+  topStar.rotation.y += dt * 0.45;
   updateScene(dt, elapsed);
   fairyLights.update(elapsed);
   snow.update(dt, elapsed);

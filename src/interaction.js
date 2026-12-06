@@ -90,9 +90,16 @@ export function setupOrnamentInteraction({
   }
 
   function computeLocalHit(hit) {
+    const worldMatrix = new THREE.Matrix4().copy(hit.object.matrixWorld);
+    if (hit.object.isInstancedMesh && typeof hit.instanceId === 'number') {
+      const instanceMat = new THREE.Matrix4();
+      hit.object.getMatrixAt(hit.instanceId, instanceMat);
+      worldMatrix.multiply(instanceMat);
+    }
+
     const worldNormal = hit.face.normal
       .clone()
-      .transformDirection(hit.object.matrixWorld)
+      .transformDirection(worldMatrix)
       .normalize();
 
     if (worldNormal.dot(raycaster.ray.direction) > 0) {
@@ -102,7 +109,20 @@ export function setupOrnamentInteraction({
     const localPos = treeGroup.worldToLocal(hit.point.clone());
     const treeWorldQuat = new THREE.Quaternion();
     treeGroup.getWorldQuaternion(treeWorldQuat);
-    const localNormal = worldNormal.clone().applyQuaternion(treeWorldQuat.invert()).normalize();
+    const faceLocalNormal = worldNormal.clone().applyQuaternion(treeWorldQuat.invert()).normalize();
+
+    // Blend face normal with smooth radial outward tree-axis vector so ornaments
+    // sit cleanly on lush overlapping pine needles without twisting sideways
+    const radialHoriz = Math.hypot(localPos.x, localPos.z);
+    const radialOutward = new THREE.Vector3(
+      localPos.x,
+      0.24 * Math.max(radialHoriz, 0.25),
+      localPos.z
+    ).normalize();
+    const localNormal = radialOutward
+      .multiplyScalar(0.75)
+      .addScaledVector(faceLocalNormal, 0.25)
+      .normalize();
 
     return { localPos, localNormal };
   }
@@ -539,9 +559,9 @@ export function setupOrnamentInteraction({
 function createHoverIndicator() {
   const group = new THREE.Group();
 
-  const ringGeo = new THREE.RingGeometry(0.055, 0.085, 24);
+  const ringGeo = new THREE.RingGeometry(0.048, 0.068, 24);
   const ringMat = new THREE.MeshBasicMaterial({
-    color: 0xf5c451,
+    color: 0xdfc18b,
     transparent: true,
     opacity: 0.85,
     side: THREE.DoubleSide,
@@ -549,9 +569,9 @@ function createHoverIndicator() {
   });
   const ring = new THREE.Mesh(ringGeo, ringMat);
 
-  const dotGeo = new THREE.CircleGeometry(0.022, 16);
+  const dotGeo = new THREE.CircleGeometry(0.016, 16);
   const dotMat = new THREE.MeshBasicMaterial({
-    color: 0xffffff,
+    color: 0xf5eee3,
     transparent: true,
     opacity: 0.9,
     side: THREE.DoubleSide,

@@ -42,7 +42,7 @@ export function createSnowSystem() {
     positions[i * 3 + 1] = Math.random() * SNOW_TOP_Y;
     positions[i * 3 + 2] = Math.sin(angle) * radius;
 
-    meta[i * 4] = 0.55 + Math.random() * 0.95; // fall speed
+    meta[i * 4] = 0.4 + Math.random() * 0.55; // gentler fall speed
     meta[i * 4 + 1] = 0.6 + Math.random() * 1.1; // sway frequency
     meta[i * 4 + 2] = 0.16 + Math.random() * 0.34; // sway amplitude
     meta[i * 4 + 3] = Math.random() * Math.PI * 2; // phase offset
@@ -52,11 +52,11 @@ export function createSnowSystem() {
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
 
   const material = new THREE.PointsMaterial({
-    color: 0xd8ebff,
+    color: 0xdbe7f5,
     map: createSnowflakeTexture(),
-    size: 0.17,
+    size: 0.105,
     transparent: true,
-    opacity: 0.78,
+    opacity: 0.62,
     depthWrite: false,
     blending: THREE.NormalBlending,
     sizeAttenuation: true,

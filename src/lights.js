@@ -1,92 +1,70 @@
 import * as THREE from 'three';
+import { getTreeOuterRadius } from './tree.js';
 
 const LIGHT_MODES = [
-  { id: 'warm', label: '暖金星光' },
-  { id: 'colorful', label: '缤纷彩灯' },
-  { id: 'chase', label: '流光跑马' },
-  { id: 'off', label: '灯光已关' },
+  { id: 'warm', label: '暖金灯串' },
+  { id: 'colorful', label: '琉璃彩灯' },
+  { id: 'chase', label: '流光追逐' },
+  { id: 'off', label: '熄灭灯串' },
 ];
 
-const WARM_PALETTE = [0xffd27d, 0xffe4a8, 0xffbe55, 0xfff0c9];
-const COLORFUL_PALETTE = [0xff4d6d, 0xffd166, 0x38d399, 0x4ea8ff, 0xff8c42];
-
-const TIER_ENVELOPE = [
-  { radius: 2.05, height: 1.55, y: 1.15 },
-  { radius: 1.72, height: 1.4, y: 1.9 },
-  { radius: 1.4, height: 1.28, y: 2.6 },
-  { radius: 1.1, height: 1.15, y: 3.25 },
-  { radius: 0.8, height: 1.0, y: 3.85 },
-  { radius: 0.5, height: 0.86, y: 4.4 },
-];
-
-function getTreeEnvelopeRadius(y) {
-  let maxR = 0.18;
-  for (const tier of TIER_ENVELOPE) {
-    const bottomY = tier.y - tier.height / 2;
-    const topY = tier.y + tier.height / 2;
-    if (y >= bottomY && y <= topY) {
-      const t = (y - bottomY) / tier.height;
-      const coneR = tier.radius * (1 - t);
-      if (coneR > maxR) maxR = coneR;
-    }
-  }
-  // Slight clearance outside scalloped foliage ridges
-  return maxR * 1.1 + 0.045;
-}
+// Curated 2700K incandescent tungsten filament tones
+const WARM_PALETTE = [0xffcf87, 0xffe4b5, 0xffbe68, 0xfff0cf];
+// Muted European stained-glass jewel tones (no harsh primaries)
+const COLORFUL_PALETTE = [0xc9424b, 0xdeb464, 0x3f8f6b, 0x5282b8, 0xd47d4e];
 
 /**
- * Create a spiraling fairy-light garland with cord, ~110 bulbs across 16 animation phase buckets,
- * 3 warm tree fill PointLights, and 4 interactive lighting modes.
+ * Create a delicate spiral micro-LED garland (~160 jewel-sized bulbs on a thin dark wire)
+ * plus subtle warm interior/ground-bounce point lights.
  */
 export function createFairyLights() {
   const lightsGroup = new THREE.Group();
   lightsGroup.name = 'fairy-lights';
 
-  const turns = 5.5;
-  const startY = 0.65;
-  const endY = 4.65;
-  const curveSamples = 140;
+  const turns = 6.0;
+  const startY = 0.72;
+  const endY = 4.74;
+  const curveSamples = 170;
   const points = [];
 
   for (let i = 0; i <= curveSamples; i++) {
     const t = i / curveSamples;
     const angle = t * Math.PI * 2 * turns;
     const baseY = THREE.MathUtils.lerp(startY, endY, t);
-    // Subtle catenary drape along the spiral
-    const drape = Math.sin(angle * 3.0) * 0.035 * (1 - t * 0.6);
+    const drape = Math.sin(angle * 3.0) * 0.032 * (1 - t * 0.55);
     const y = baseY + drape;
-    const r = getTreeEnvelopeRadius(y);
+    const r = getTreeOuterRadius(y) + 0.02;
 
     points.push(new THREE.Vector3(Math.cos(angle) * r, y, Math.sin(angle) * r));
   }
 
   const curve = new THREE.CatmullRomCurve3(points);
 
-  // Dark metallic-green wire cord
-  const cordGeo = new THREE.TubeGeometry(curve, 220, 0.011, 6, false);
+  // Hair-thin dark copper/pine cord
+  const cordGeo = new THREE.TubeGeometry(curve, 240, 0.0055, 6, false);
   const cordMat = new THREE.MeshStandardMaterial({
-    color: 0x16291e,
-    roughness: 0.7,
+    color: 0x1a221c,
+    roughness: 0.75,
     metalness: 0.25,
   });
   const cordMesh = new THREE.Mesh(cordGeo, cordMat);
   lightsGroup.add(cordMesh);
 
-  // Create 16 phase-bucket materials so bulbs twinkle/chase smoothly without 110 separate materials
+  // 16 phase-bucket materials for smooth, varied twinkling
   const bucketCount = 16;
   const bulbBuckets = Array.from({ length: bucketCount }, () =>
     new THREE.MeshStandardMaterial({
-      color: 0xfff3d1,
-      emissive: 0xffc663,
-      emissiveIntensity: 2.1,
-      roughness: 0.22,
-      metalness: 0.08,
+      color: 0xfff2d6,
+      emissive: 0xffcf86,
+      emissiveIntensity: 1.5,
+      roughness: 0.2,
+      metalness: 0.05,
     })
   );
 
-  const bulbCount = 110;
-  const bulbGeo = new THREE.SphereGeometry(0.042, 10, 10);
-  const bulbs = [];
+  // Delicate jewel-sized micro-LED bulbs
+  const bulbCount = 160;
+  const bulbGeo = new THREE.SphereGeometry(0.023, 8, 8);
 
   for (let i = 0; i < bulbCount; i++) {
     const t = (i + 0.5) / bulbCount;
@@ -95,14 +73,13 @@ export function createFairyLights() {
     const bulb = new THREE.Mesh(bulbGeo, bulbBuckets[bucketIndex]);
     bulb.position.copy(pos);
     lightsGroup.add(bulb);
-    bulbs.push({ mesh: bulb, bucketIndex, index: i });
   }
 
-  // Soft warm fill lights casting gentle cozy glow onto pine boughs and gifts
+  // Soft warm core & ground-bounce lights so the tree illuminates the snow below
   const fillConfigs = [
-    { y: 1.35, color: 0xffc56e, intensity: 1.5, distance: 5.5 },
-    { y: 2.55, color: 0xffcf80, intensity: 1.35, distance: 4.8 },
-    { y: 3.75, color: 0xffda96, intensity: 1.05, distance: 4.0 },
+    { y: 0.95, color: 0xffbd6b, intensity: 1.45, distance: 6.2 },
+    { y: 2.25, color: 0xffcc80, intensity: 1.15, distance: 4.8 },
+    { y: 3.65, color: 0xffd796, intensity: 0.9, distance: 3.8 },
   ];
   const fillLights = fillConfigs.map((cfg) => {
     const pl = new THREE.PointLight(cfg.color, cfg.intensity, cfg.distance, 1.8);
@@ -122,7 +99,7 @@ export function createFairyLights() {
     for (let b = 0; b < bucketCount; b++) {
       const mat = bulbBuckets[b];
       if (mode === 'off') {
-        mat.color.setHex(0x3a4654);
+        mat.color.setHex(0x3a424d);
         mat.emissive.setHex(0x000000);
         mat.emissiveIntensity = 0;
       } else if (mode === 'colorful') {
@@ -140,10 +117,10 @@ export function createFairyLights() {
       if (mode === 'off') {
         light.intensity = 0;
       } else if (mode === 'colorful') {
-        light.color.setHex(0xffd2a8);
-        light.intensity = baseIntensity * 0.9;
+        light.color.setHex(0xffcfa6);
+        light.intensity = baseIntensity * 0.85;
       } else {
-        light.color.setHex(0xffcb77);
+        light.color.setHex(0xffc97a);
         light.intensity = baseIntensity;
       }
     });
@@ -183,24 +160,22 @@ export function createFairyLights() {
       const phase = (b / bucketCount) * Math.PI * 2;
 
       if (mode === 'warm') {
-        const twinkle = 0.5 + 0.5 * Math.sin(elapsed * 2.3 + phase * 2.0);
-        mat.emissiveIntensity = 1.35 + twinkle * 1.45;
+        const twinkle = 0.5 + 0.5 * Math.sin(elapsed * 2.1 + phase * 2.0);
+        mat.emissiveIntensity = 1.05 + twinkle * 0.95;
       } else if (mode === 'colorful') {
-        const twinkle = 0.5 + 0.5 * Math.sin(elapsed * 2.9 + phase * 3.0);
-        mat.emissiveIntensity = 1.45 + twinkle * 1.55;
+        const twinkle = 0.5 + 0.5 * Math.sin(elapsed * 2.6 + phase * 3.0);
+        mat.emissiveIntensity = 1.1 + twinkle * 1.0;
       } else if (mode === 'chase') {
-        // Traveling luminous spiral wave
-        const wave = Math.sin(elapsed * 4.2 - phase * 1.5);
+        const wave = Math.sin(elapsed * 4.0 - phase * 1.5);
         const pulse = Math.pow(Math.max(0, wave), 2.2);
-        mat.emissiveIntensity = 0.55 + pulse * 2.75;
+        mat.emissiveIntensity = 0.45 + pulse * 1.85;
       }
     }
 
-    // Subtle breathing on warm fill point lights
-    const breathe = 0.92 + 0.08 * Math.sin(elapsed * 2.1);
+    const breathe = 0.93 + 0.07 * Math.sin(elapsed * 1.9);
     fillLights.forEach(({ light, baseIntensity }, idx) => {
-      const factor = mode === 'colorful' ? 0.9 : 1.0;
-      light.intensity = baseIntensity * factor * (breathe + idx * 0.02);
+      const factor = mode === 'colorful' ? 0.85 : 1.0;
+      light.intensity = baseIntensity * factor * (breathe + idx * 0.015);
     });
   }
 

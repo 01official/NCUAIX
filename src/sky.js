@@ -9,13 +9,13 @@ import {
 
 const DUST_STAR_COUNT = 1600;
 
-const TWILIGHT_HORIZON = new THREE.Color(0x2a4573);
-const TWILIGHT_MID = new THREE.Color(0x162b54);
-const TWILIGHT_ZENITH = new THREE.Color(0x0b1736);
+const TWILIGHT_HORIZON = new THREE.Color(0x1c2c47);
+const TWILIGHT_MID = new THREE.Color(0x101c33);
+const TWILIGHT_ZENITH = new THREE.Color(0x080f20);
 
-const DEEP_HORIZON = new THREE.Color(0x050b18);
-const DEEP_MID = new THREE.Color(0x02050d);
-const DEEP_ZENITH = new THREE.Color(0x010207);
+const DEEP_HORIZON = new THREE.Color(0x050811);
+const DEEP_MID = new THREE.Color(0x02040a);
+const DEEP_ZENITH = new THREE.Color(0x010205);
 
 const SKY_VERTEX_SHADER = /* glsl */ `
   varying vec3 vDir;
@@ -163,7 +163,7 @@ export function createNightSky(pixelRatio = 1) {
   const skyGroup = new THREE.Group();
   skyGroup.name = 'night-sky';
 
-  let darkness = 0.72;
+  let darkness = 0.78;
   let currentLocation = { ...CITY_PRESETS[0] };
   let constellationsVisible = true;
 
@@ -490,10 +490,10 @@ function createCompassMarkers() {
   group.name = 'compass-markers';
 
   const directions = [
-    { label: '南 S', x: 0, z: -3.65 },
-    { label: '北 N', x: 0, z: 3.65 },
-    { label: '东 E', x: -3.65, z: 0 },
-    { label: '西 W', x: 3.65, z: 0 },
+    { label: '南 S', x: 0, z: -4.8 },
+    { label: '北 N', x: 0, z: 4.8 },
+    { label: '东 E', x: -4.8, z: 0 },
+    { label: '西 W', x: 4.8, z: 0 },
   ];
 
   for (const dir of directions) {
@@ -503,10 +503,10 @@ function createCompassMarkers() {
     const ctx = canvas.getContext('2d');
 
     ctx.clearRect(0, 0, 128, 64);
-    ctx.font = '600 28px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.font = '500 24px "PingFang SC", "Microsoft YaHei", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = 'rgba(220, 234, 255, 0.72)';
+    ctx.fillStyle = 'rgba(225, 212, 188, 0.56)';
     ctx.fillText(dir.label, 64, 32);
 
     const tex = new THREE.CanvasTexture(canvas);
@@ -515,12 +515,12 @@ function createCompassMarkers() {
     const mat = new THREE.SpriteMaterial({
       map: tex,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.6,
       depthWrite: false,
     });
     const sprite = new THREE.Sprite(mat);
-    sprite.position.set(dir.x, 0.14, dir.z);
-    sprite.scale.set(0.68, 0.34, 1);
+    sprite.position.set(dir.x, 0.16, dir.z);
+    sprite.scale.set(0.72, 0.36, 1);
     group.add(sprite);
   }
 
