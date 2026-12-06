@@ -14,191 +14,152 @@
   <body>
     <div id="app"></div>
 
-    <header class="hud-top">
-      <div class="hud-top-left">
-        <div class="hud-card brand-card">
-          <div class="brand-row">
-            <h1>冬夜圣诞树</h1>
-            <div class="mobile-quick-actions">
-              <span class="mobile-count" aria-label="已挂装饰数量">
-                <strong id="ornament-count-mobile">0</strong> 件
-              </span>
-              <button
-                id="btn-mobile-sky"
-                class="mobile-toggle-btn"
-                type="button"
-                aria-expanded="false"
-              >
-                星空
-              </button>
-              <button
-                id="btn-mobile-atmo"
-                class="mobile-toggle-btn"
-                type="button"
-                aria-expanded="false"
-              >
-                氛围
-              </button>
-              <button
-                id="btn-mobile-clean"
-                class="mobile-toggle-btn"
-                type="button"
-                title="隐藏界面"
-              >
-                纯净
-              </button>
-            </div>
-          </div>
-          <p class="hint">拖拽环视 · 滚轮缩放 · 轻点树枝装扮 · 右键取下</p>
-        </div>
+    <header class="chrome-top">
+      <div class="chrome-brand">
+        <h1>冬夜圣诞树</h1>
+        <button
+          id="sky-location-info"
+          class="brand-meta"
+          type="button"
+          title="打开天穹与观星坐标设置"
+        >
+          <span id="sky-location-text">南昌 · 28.7°N 115.9°E</span>
+          <span class="meta-sep" aria-hidden="true">·</span>
+          <span class="meta-count"><strong id="ornament-count">0</strong> 件</span>
+        </button>
+      </div>
 
-        <section class="hud-card sky-panel" id="sky-panel" aria-label="星空控制">
-          <div class="sky-panel-header">
-            <span class="sky-panel-title">
-              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-              </svg>
-              <span>真实天穹</span>
-            </span>
-            <button id="btn-sky-collapse" class="sky-collapse-btn" type="button" aria-expanded="true">
-              收起
+      <nav class="chrome-nav" aria-label="场景控制">
+        <button id="btn-music" class="nav-link" type="button" title="开关圣诞八音盒">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span>八音盒</span>
+        </button>
+        <button
+          id="btn-drawer-toggle"
+          class="nav-link"
+          type="button"
+          aria-controls="control-drawer"
+          aria-expanded="false"
+        >
+          天穹与灯火
+        </button>
+        <button id="btn-share" class="nav-link nav-desktop-only" type="button">
+          分享
+        </button>
+        <button id="btn-screenshot" class="nav-link nav-desktop-only" type="button">
+          留影
+        </button>
+        <button id="btn-hide-ui" class="nav-link" type="button" title="隐去界面 (H)">
+          隐去
+        </button>
+      </nav>
+    </header>
+
+    <button id="btn-show-ui" class="restore-link" type="button" title="恢复界面 (H)">
+      恢复界面
+    </button>
+
+    <aside
+      id="control-drawer"
+      class="drawer"
+      aria-label="天穹与氛围设置"
+      aria-hidden="true"
+    >
+      <div class="drawer-header">
+        <h2>天穹与氛围</h2>
+        <button id="btn-drawer-close" class="drawer-close" type="button">关闭</button>
+      </div>
+
+      <div class="drawer-body">
+        <section class="drawer-section">
+          <div class="drawer-label">灯火</div>
+          <div id="light-mode-group" class="segmented-bar" role="group" aria-label="灯串模式">
+            <button type="button" class="seg-btn is-active" data-mode="warm">暖金</button>
+            <button type="button" class="seg-btn" data-mode="colorful">琉璃</button>
+            <button type="button" class="seg-btn" data-mode="chase">流光</button>
+            <button type="button" class="seg-btn" data-mode="off">熄灭</button>
+          </div>
+        </section>
+
+        <section class="drawer-section">
+          <div class="drawer-label">场景</div>
+          <div class="toggle-list">
+            <button id="btn-snow" class="toggle-row is-on" type="button">
+              <span>漫天飘雪</span>
+              <span class="toggle-state">开</span>
+            </button>
+            <button id="btn-autorotate" class="toggle-row is-on" type="button">
+              <span>自动环视</span>
+              <span class="toggle-state">开</span>
+            </button>
+            <button id="btn-constellations" class="toggle-row is-on" type="button">
+              <span>真实星座连线</span>
+              <span class="toggle-state">开</span>
             </button>
           </div>
-          <div class="sky-panel-body">
-            <label class="sky-slider-row" for="sky-darkness-slider">
-              <span class="sky-slider-head">
-                <span>夜空暗度</span>
-                <strong id="sky-darkness-val">78%</strong>
-              </span>
-              <input
-                id="sky-darkness-slider"
-                class="sky-slider"
-                type="range"
-                min="0"
-                max="100"
-                value="78"
-              />
-            </label>
+        </section>
 
-            <div id="sky-location-info" class="sky-location-info">
-              南昌（默认） · 28.7°N, 115.9°E
-            </div>
+        <section class="drawer-section">
+          <div class="drawer-label-row">
+            <span class="drawer-label">夜空暗度</span>
+            <strong id="sky-darkness-val" class="drawer-value">78%</strong>
+          </div>
+          <input
+            id="sky-darkness-slider"
+            class="hairline-slider"
+            type="range"
+            min="0"
+            max="100"
+            value="78"
+            aria-label="夜空暗度"
+          />
+          <div class="slider-ends" aria-hidden="true">
+            <span>暮色</span>
+            <span>深空</span>
+          </div>
+        </section>
 
-            <div class="sky-actions-row">
-              <button id="btn-geolocate" class="pill-btn" type="button" title="读取当前经纬度并计算此刻头顶真实星空">
-                <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10Z" />
-                  <circle cx="12" cy="11" r="2" />
-                </svg>
-                <span class="btn-label">定位星空</span>
-              </button>
-              <select id="city-preset" class="sky-select" aria-label="切换观星城市"></select>
-            </div>
+        <section class="drawer-section">
+          <div class="drawer-label">观星坐标</div>
+          <button id="btn-geolocate" class="hairline-action" type="button">
+            定位此刻头顶星空
+          </button>
+          <div id="city-grid" class="city-grid" role="group" aria-label="切换观星城市"></div>
+        </section>
 
-            <div class="sky-actions-row">
-              <button id="btn-constellations" class="pill-btn is-on" type="button" title="开关星座连线与地平方位标注">
-                <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-                  <circle cx="5" cy="18" r="1.5" />
-                  <circle cx="11" cy="9" r="1.5" />
-                  <circle cx="19" cy="6" r="1.5" />
-                  <path d="M6.2 16.5 10 10.4M12.5 8.4 17.5 6.5" />
-                </svg>
-                <span class="btn-label">星座连线 · 开</span>
-              </button>
-            </div>
+        <section class="drawer-section drawer-mobile-actions">
+          <div class="drawer-label">分享与留念</div>
+          <div class="drawer-split-actions">
+            <button id="btn-drawer-share" class="hairline-action" type="button">
+              分享装扮
+            </button>
+            <button id="btn-drawer-screenshot" class="hairline-action" type="button">
+              保存留影
+            </button>
           </div>
         </section>
       </div>
-
-      <div class="hud-top-right">
-        <div class="hud-card atmosphere-bar" aria-label="氛围控制">
-          <button id="btn-light-mode" class="pill-btn is-on" type="button" title="切换灯串模式">
-            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 3v3M12 18v3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M3 12h3M18 12h3M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1" />
-              <circle cx="12" cy="12" r="3.2" />
-            </svg>
-            <span class="btn-label">暖金灯串</span>
-          </button>
-          <button id="btn-snow" class="pill-btn is-on" type="button" title="开关漫天飘雪">
-            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5 4.2 16.5" />
-            </svg>
-            <span class="btn-label">飘雪 · 开</span>
-          </button>
-          <button id="btn-autorotate" class="pill-btn is-on" type="button" title="开关自动旋转">
-            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M20 12a8 8 0 1 1-2.3-5.6" />
-              <path d="M20 4v4h-4" />
-            </svg>
-            <span class="btn-label">环视 · 开</span>
-          </button>
-          <button id="btn-music" class="pill-btn" type="button" title="开关圣诞八音盒">
-            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M9 18V6l10-2v12" />
-              <circle cx="6.5" cy="18" r="2.5" />
-              <circle cx="16.5" cy="16" r="2.5" />
-            </svg>
-            <span class="btn-label">八音盒 · 关</span>
-          </button>
-          <button id="btn-share" class="pill-btn" type="button" title="生成并复制专属圣诞树分享链接">
-            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M10 13a5 5 0 0 0 7.1 0l2.1-2.1a5 5 0 0 0-7.1-7.1L10.8 5" />
-              <path d="M14 11a5 5 0 0 0-7.1 0l-2.1 2.1a5 5 0 0 0 7.1 7.1L13.2 19" />
-            </svg>
-            <span class="btn-label">分享</span>
-          </button>
-          <button id="btn-screenshot" class="pill-btn" type="button" title="保存当前画面截图">
-            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M4 8h3l2-2.5h6L17 8h3a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 20H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 8Z" />
-              <circle cx="12" cy="13.5" r="3.2" />
-            </svg>
-            <span class="btn-label">留影</span>
-          </button>
-          <button id="btn-hide-ui" class="pill-btn" type="button" title="隐藏界面便于录屏或截图 (H)">
-            <span class="btn-label">纯净模式</span>
-          </button>
-        </div>
-
-        <div class="hud-card counter-card">
-          装饰 <strong id="ornament-count">0</strong>
-        </div>
-      </div>
-    </header>
-
-    <button
-      id="btn-show-ui"
-      class="hud-card btn-show-ui"
-      type="button"
-      title="恢复界面 (H)"
-    >
-      显示界面
-    </button>
-
-    <aside class="hud-bottom">
-      <div class="hud-card toolbar">
-        <div
-          id="ornament-picker"
-          class="picker-group"
-          role="radiogroup"
-          aria-label="选择挂件"
-        ></div>
-        <div class="divider" aria-hidden="true"></div>
-        <div class="action-group">
-          <button id="btn-remove-mode" class="action-btn" type="button" title="点击单个挂件即可取下（桌面端也可直接右键点击）">
-            移除模式
-          </button>
-          <button id="btn-undo" class="action-btn" type="button" title="撤销上一个挂件 (Ctrl+Z)">
-            撤销
-          </button>
-          <button id="btn-clear" class="action-btn action-danger" type="button" title="清空所有挂件">
-            清空
-          </button>
-          <button id="btn-reset-view" class="action-btn" type="button" title="回到初始视角">
-            重置视角
-          </button>
-        </div>
-      </div>
     </aside>
+
+    <footer class="chrome-bottom">
+      <div id="active-ornament-label" class="tray-caption">勃艮第红球</div>
+      <div
+        id="ornament-picker"
+        class="bead-row"
+        role="radiogroup"
+        aria-label="选择挂件"
+      ></div>
+      <div class="tray-utils">
+        <button id="btn-remove-mode" class="util-link" type="button">取下</button>
+        <span class="util-sep" aria-hidden="true">/</span>
+        <button id="btn-undo" class="util-link" type="button" title="Ctrl+Z">撤销</button>
+        <span class="util-sep" aria-hidden="true">/</span>
+        <button id="btn-clear" class="util-link util-danger" type="button">清空</button>
+        <span class="util-sep" aria-hidden="true">/</span>
+        <button id="btn-reset-view" class="util-link" type="button">回正</button>
+      </div>
+      <p id="gesture-hint" class="gesture-hint">拖拽环视 · 轻点松枝挂饰 · 右键取下</p>
+    </footer>
 
     <div id="toast" class="toast" aria-live="polite"></div>
 

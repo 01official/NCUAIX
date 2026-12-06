@@ -6,41 +6,44 @@ import { createSnowSystem } from './snow.js';
 import { createMusicBox } from './audio.js';
 import { CITY_PRESETS, formatCoordLabel } from './starCatalog.js';
 import { encodeTreeShareUrl, decodeTreeShareHash } from './share.js';
-import { ORNAMENT_CATALOG } from './ornaments.js';
+import { ORNAMENT_CATALOG, getOrnamentConfig } from './ornaments.js';
 import { setupOrnamentInteraction } from './interaction.js';
 
 const DARKNESS_STORAGE_KEY = 'ncuaix_sky_darkness_v1';
 
 const appContainer = document.getElementById('app');
 const pickerEl = document.getElementById('ornament-picker');
+const activeOrnamentLabel = document.getElementById('active-ornament-label');
 const countEl = document.getElementById('ornament-count');
-const mobileCountEl = document.getElementById('ornament-count-mobile');
+const gestureHintEl = document.getElementById('gesture-hint');
+
 const removeModeBtn = document.getElementById('btn-remove-mode');
 const undoBtn = document.getElementById('btn-undo');
 const clearBtn = document.getElementById('btn-clear');
 const resetViewBtn = document.getElementById('btn-reset-view');
 
-const lightModeBtn = document.getElementById('btn-light-mode');
-const snowBtn = document.getElementById('btn-snow');
-const autoRotateBtn = document.getElementById('btn-autorotate');
 const musicBtn = document.getElementById('btn-music');
+const drawerToggleBtn = document.getElementById('btn-drawer-toggle');
+const drawerCloseBtn = document.getElementById('btn-drawer-close');
+const controlDrawer = document.getElementById('control-drawer');
 const shareBtn = document.getElementById('btn-share');
 const screenshotBtn = document.getElementById('btn-screenshot');
+const drawerShareBtn = document.getElementById('btn-drawer-share');
+const drawerScreenshotBtn = document.getElementById('btn-drawer-screenshot');
 const hideUiBtn = document.getElementById('btn-hide-ui');
 const showUiBtn = document.getElementById('btn-show-ui');
 
-const skyPanelEl = document.getElementById('sky-panel');
-const hudTopRightEl = document.querySelector('.hud-top-right');
-const mobileSkyBtn = document.getElementById('btn-mobile-sky');
-const mobileAtmoBtn = document.getElementById('btn-mobile-atmo');
-const mobileCleanBtn = document.getElementById('btn-mobile-clean');
-const skyCollapseBtn = document.getElementById('btn-sky-collapse');
+const lightModeButtons = Array.from(document.querySelectorAll('#light-mode-group .seg-btn'));
+const snowBtn = document.getElementById('btn-snow');
+const autoRotateBtn = document.getElementById('btn-autorotate');
+const constellationsBtn = document.getElementById('btn-constellations');
+
 const skyDarknessSlider = document.getElementById('sky-darkness-slider');
 const skyDarknessVal = document.getElementById('sky-darkness-val');
-const skyLocationInfo = document.getElementById('sky-location-info');
+const skyLocationBtn = document.getElementById('sky-location-info');
+const skyLocationText = document.getElementById('sky-location-text');
 const geolocateBtn = document.getElementById('btn-geolocate');
-const cityPresetSelect = document.getElementById('city-preset');
-const constellationsBtn = document.getElementById('btn-constellations');
+const cityGridEl = document.getElementById('city-grid');
 
 const toastEl = document.getElementById('toast');
 
@@ -55,13 +58,9 @@ function showToast(message) {
   }, 2100);
 }
 
-function setBtnLabel(btn, text) {
-  const label = btn?.querySelector('.btn-label');
-  if (label) {
-    label.textContent = text;
-  } else if (btn) {
-    btn.textContent = text;
-  }
+const isCoarsePointer = window.matchMedia?.('(pointer: coarse)').matches;
+if (isCoarsePointer && gestureHintEl) {
+  gestureHintEl.textContent = '单指环视 · 双指缩放 · 轻点松枝挂饰';
 }
 
 const {
@@ -96,13 +95,10 @@ const musicBox = createMusicBox();
 const sharedData = decodeTreeShareHash(window.location.hash);
 
 function updateCountUI(count) {
-  const text = String(count);
-  countEl.textContent = text;
-  if (mobileCountEl) {
-    mobileCountEl.textContent = text;
-  }
+  countEl.textContent = String(count);
   undoBtn.disabled = count === 0;
   clearBtn.disabled = count === 0;
+  gestureHintEl?.classList.toggle('is-quiet', count > 0);
 }
 
 const interaction = setupOrnamentInteraction({
@@ -140,73 +136,92 @@ if (sharedData) {
 
 setSkyDarkness(initialDarkness);
 
+let activeCityId = CITY_PRESETS[0].id;
+const cityButtons = [];
+
+function renderCityGrid() {
+  CITY_PRESETS.forEach((city) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'city-btn';
+    btn.dataset.cityId = city.id;
+    btn.textContent = city.name;
+    btn.classList.toggle('is-active', city.id === activeCityId);
+
+    btn.addEventListener('click', () => {
+      activeCityId = city.id;
+      setSkyLocation(city);
+      syncSkyPanelUI();
+      showToast(`已切换至「${city.name}」此刻星空`);
+    });
+
+    cityButtons.push(btn);
+    cityGridEl.appendChild(btn);
+  });
+}
+
 function syncSkyPanelUI() {
   const pct = Math.round(getSkyDarkness() * 100);
   skyDarknessSlider.value = String(pct);
   skyDarknessVal.textContent = `${pct}%`;
 
   const loc = getSkyLocation();
-  skyLocationInfo.textContent = `${loc.name} · ${formatCoordLabel(loc.lat, loc.lon)}`;
+  const shortName = loc.name.replace('（默认）', '');
+  skyLocationText.textContent = `${shortName} · ${formatCoordLabel(loc.lat, loc.lon)}`;
 
   const showLines = areConstellationsVisible();
-  setBtnLabel(constellationsBtn, showLines ? '星座连线 · 开' : '星座连线 · 关');
-  constellationsBtn.classList.toggle('is-on', showLines);
-}
+  syncToggleRow(constellationsBtn, showLines);
 
-function initCityPresets() {
-  CITY_PRESETS.forEach((city) => {
-    const option = document.createElement('option');
-    option.value = city.id;
-    option.textContent = city.name;
-    cityPresetSelect.appendChild(option);
+  cityButtons.forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.cityId === activeCityId);
   });
-  cityPresetSelect.value = CITY_PRESETS[0].id;
 }
 
-initCityPresets();
+function syncToggleRow(btn, isOn) {
+  btn.classList.toggle('is-on', isOn);
+  const stateEl = btn.querySelector('.toggle-state');
+  if (stateEl) {
+    stateEl.textContent = isOn ? '开' : '关';
+  }
+}
+
+renderCityGrid();
 syncSkyPanelUI();
 
-function closeMobileDrawers() {
-  skyPanelEl.classList.remove('is-mobile-open');
-  hudTopRightEl?.classList.remove('is-mobile-open');
-  mobileSkyBtn?.classList.remove('is-active');
-  mobileAtmoBtn?.classList.remove('is-active');
-  mobileSkyBtn?.setAttribute('aria-expanded', 'false');
-  mobileAtmoBtn?.setAttribute('aria-expanded', 'false');
+function setDrawerOpen(open) {
+  const next = Boolean(open);
+  controlDrawer.classList.toggle('is-open', next);
+  controlDrawer.setAttribute('aria-hidden', String(!next));
+  drawerToggleBtn.classList.toggle('is-open', next);
+  drawerToggleBtn.setAttribute('aria-expanded', String(next));
 }
 
-mobileSkyBtn?.addEventListener('click', () => {
-  const willOpen = !skyPanelEl.classList.contains('is-mobile-open');
-  closeMobileDrawers();
-  if (willOpen) {
-    skyPanelEl.classList.add('is-mobile-open');
-    mobileSkyBtn.classList.add('is-active');
-    mobileSkyBtn.setAttribute('aria-expanded', 'true');
+drawerToggleBtn.addEventListener('click', () => {
+  setDrawerOpen(!controlDrawer.classList.contains('is-open'));
+});
+
+drawerCloseBtn.addEventListener('click', () => {
+  setDrawerOpen(false);
+});
+
+skyLocationBtn.addEventListener('click', () => {
+  setDrawerOpen(true);
+});
+
+// Close drawer when tapping/interacting directly with the 3D scene
+renderer.domElement.addEventListener('pointerdown', () => {
+  if (controlDrawer.classList.contains('is-open')) {
+    setDrawerOpen(false);
   }
 });
 
-mobileAtmoBtn?.addEventListener('click', () => {
-  const willOpen = !hudTopRightEl?.classList.contains('is-mobile-open');
-  closeMobileDrawers();
-  if (willOpen && hudTopRightEl) {
-    hudTopRightEl.classList.add('is-mobile-open');
-    mobileAtmoBtn.classList.add('is-active');
-    mobileAtmoBtn.setAttribute('aria-expanded', 'true');
-  }
-});
-
-mobileCleanBtn?.addEventListener('click', () => {
-  closeMobileDrawers();
-  toggleCleanMode(true);
-});
-
-// Close any open mobile drawer when tapping/interacting with the 3D canvas
-renderer.domElement.addEventListener('pointerdown', closeMobileDrawers);
-
-skyCollapseBtn.addEventListener('click', () => {
-  const collapsed = skyPanelEl.classList.toggle('is-collapsed');
-  skyCollapseBtn.textContent = collapsed ? '展开' : '收起';
-  skyCollapseBtn.setAttribute('aria-expanded', String(!collapsed));
+lightModeButtons.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const mode = btn.dataset.mode;
+    const next = fairyLights.setMode(mode);
+    syncAtmosphereUI();
+    showToast(`灯串切换为：${next.label}`);
+  });
 });
 
 skyDarknessSlider.addEventListener('input', () => {
@@ -220,22 +235,14 @@ skyDarknessSlider.addEventListener('input', () => {
   }
 });
 
-cityPresetSelect.addEventListener('change', () => {
-  const chosen = CITY_PRESETS.find((c) => c.id === cityPresetSelect.value);
-  if (!chosen) return;
-  setSkyLocation(chosen);
-  syncSkyPanelUI();
-  showToast(`已切换至「${chosen.name}」此刻星空`);
-});
-
 geolocateBtn.addEventListener('click', () => {
   if (!navigator.geolocation) {
-    showToast('当前浏览器不支持定位，可在下拉框切换城市观星');
+    showToast('当前浏览器不支持定位，可在下方选择城市');
     return;
   }
 
   geolocateBtn.disabled = true;
-  setBtnLabel(geolocateBtn, '定位中…');
+  geolocateBtn.textContent = '正在获取坐标…';
 
   navigator.geolocation.getCurrentPosition(
     (pos) => {
@@ -243,26 +250,18 @@ geolocateBtn.addEventListener('click', () => {
       const lat = Math.round(pos.coords.latitude * 10) / 10;
       const lon = Math.round(pos.coords.longitude * 10) / 10;
 
+      activeCityId = 'custom-gps';
       setSkyLocation({ lat, lon, name: '当前位置' });
-
-      let customOption = cityPresetSelect.querySelector('option[value="custom-gps"]');
-      if (!customOption) {
-        customOption = document.createElement('option');
-        customOption.value = 'custom-gps';
-        customOption.textContent = '当前定位';
-        cityPresetSelect.prepend(customOption);
-      }
-      cityPresetSelect.value = 'custom-gps';
       syncSkyPanelUI();
 
       geolocateBtn.disabled = false;
-      setBtnLabel(geolocateBtn, '定位星空');
+      geolocateBtn.textContent = '定位此刻头顶星空';
       showToast('已同步你此刻头顶的真实星空');
     },
     () => {
       geolocateBtn.disabled = false;
-      setBtnLabel(geolocateBtn, '定位星空');
-      showToast('未获取到定位权限，可在下拉框切换城市观星');
+      geolocateBtn.textContent = '定位此刻头顶星空';
+      showToast('未获取到定位权限，可在下方选择城市观星');
     },
     { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 }
   );
@@ -275,47 +274,50 @@ constellationsBtn.addEventListener('click', () => {
   showToast(next ? '已显示真实星座连线与方位标' : '已隐藏星座连线');
 });
 
-function syncRemoveModeButton() {
+function syncRemoveModeUI() {
   const active = interaction.isRemoveMode();
   removeModeBtn.classList.toggle('is-remove-active', active);
-  removeModeBtn.textContent = active ? '移除中…' : '移除模式';
+  removeModeBtn.textContent = active ? '完成取下' : '取下';
+
+  if (active) {
+    activeOrnamentLabel.textContent = '取下模式 · 轻点树上挂件';
+    activeOrnamentLabel.classList.add('is-remove-caption');
+  } else {
+    const config = getOrnamentConfig(interaction.getSelectedType());
+    activeOrnamentLabel.textContent = config.name;
+    activeOrnamentLabel.classList.remove('is-remove-caption');
+  }
 }
 
-// Dynamically build the ornament picker from ORNAMENT_CATALOG (single color-glaze bead + label)
+// Render boxless tactile bead ornament picker from ORNAMENT_CATALOG
 function renderOrnamentPicker() {
   const buttons = [];
 
   ORNAMENT_CATALOG.forEach((item, index) => {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'ornament-btn';
+    btn.className = 'bead-btn';
     btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-label', item.name);
+    btn.title = item.name;
     btn.dataset.ornamentId = item.id;
+    btn.style.setProperty('--bead-color', item.swatch);
 
     const isSelected = index === 0;
     btn.classList.toggle('is-active', isSelected);
     btn.setAttribute('aria-checked', String(isSelected));
 
-    const bead = document.createElement('span');
-    bead.className = 'ornament-bead';
-    bead.style.backgroundColor = item.swatch;
-
-    const label = document.createElement('span');
-    label.textContent = item.name;
-
-    btn.append(bead, label);
-
     btn.addEventListener('click', () => {
       interaction.setSelectedType(item.id);
       if (interaction.isRemoveMode()) {
         interaction.setRemoveMode(false);
-        syncRemoveModeButton();
       }
       buttons.forEach((other) => {
         const active = other === btn;
         other.classList.toggle('is-active', active);
         other.setAttribute('aria-checked', String(active));
       });
+      syncRemoveModeUI();
     });
 
     buttons.push(btn);
@@ -324,56 +326,42 @@ function renderOrnamentPicker() {
 }
 
 renderOrnamentPicker();
-syncRemoveModeButton();
+syncRemoveModeUI();
 
-function syncAtmosphereButtons() {
+function syncAtmosphereUI() {
   const lightMode = fairyLights.getMode();
-  const lightLabel = fairyLights.getModeLabel();
-  setBtnLabel(lightModeBtn, lightLabel);
-  lightModeBtn.classList.toggle('is-on', lightMode !== 'off');
+  lightModeButtons.forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.mode === lightMode);
+  });
 
-  const snowOn = snow.isEnabled();
-  setBtnLabel(snowBtn, snowOn ? '飘雪 · 开' : '飘雪 · 关');
-  snowBtn.classList.toggle('is-on', snowOn);
-
-  const rotateOn = isAutoRotate();
-  setBtnLabel(autoRotateBtn, rotateOn ? '环视 · 开' : '环视 · 关');
-  autoRotateBtn.classList.toggle('is-on', rotateOn);
-
-  const musicOn = musicBox.isEnabled();
-  setBtnLabel(musicBtn, musicOn ? '八音盒 · 开' : '八音盒 · 关');
-  musicBtn.classList.toggle('is-on', musicOn);
+  syncToggleRow(snowBtn, snow.isEnabled());
+  syncToggleRow(autoRotateBtn, isAutoRotate());
+  musicBtn.classList.toggle('is-on', musicBox.isEnabled());
 }
 
-syncAtmosphereButtons();
-
-lightModeBtn.addEventListener('click', () => {
-  const next = fairyLights.cycleMode();
-  syncAtmosphereButtons();
-  showToast(`灯串切换为：${next.label}`);
-});
+syncAtmosphereUI();
 
 snowBtn.addEventListener('click', () => {
   const next = !snow.isEnabled();
   snow.setEnabled(next);
-  syncAtmosphereButtons();
+  syncAtmosphereUI();
   showToast(next ? '已开启漫天飘雪' : '已暂停飘雪');
 });
 
 autoRotateBtn.addEventListener('click', () => {
   const next = !isAutoRotate();
   setAutoRotate(next);
-  syncAtmosphereButtons();
+  syncAtmosphereUI();
   showToast(next ? '已开启自动环视' : '已关闭自动环视');
 });
 
 musicBtn.addEventListener('click', async () => {
   const next = await musicBox.toggle();
-  syncAtmosphereButtons();
+  syncAtmosphereUI();
   showToast(next ? '已开启圣诞八音盒' : '已暂停八音盒');
 });
 
-shareBtn.addEventListener('click', async () => {
+async function handleShare() {
   const shareUrl = encodeTreeShareUrl({
     lightMode: fairyLights.getMode(),
     snowEnabled: snow.isEnabled(),
@@ -392,18 +380,26 @@ shareBtn.addEventListener('click', async () => {
     // Fallback below if clipboard permission is unavailable
   }
   showToast('链接已更新至地址栏，可直接复制分享');
-});
+}
 
-screenshotBtn.addEventListener('click', () => {
+function handleScreenshot() {
   captureScreenshot();
   showToast('已保存当前画面留影');
-});
+}
+
+shareBtn?.addEventListener('click', handleShare);
+drawerShareBtn?.addEventListener('click', handleShare);
+screenshotBtn?.addEventListener('click', handleScreenshot);
+drawerScreenshotBtn?.addEventListener('click', handleScreenshot);
 
 function toggleCleanMode(forceHidden) {
   const next =
     typeof forceHidden === 'boolean'
       ? forceHidden
       : !document.body.classList.contains('ui-hidden');
+  if (next) {
+    setDrawerOpen(false);
+  }
   document.body.classList.toggle('ui-hidden', next);
 }
 
@@ -418,7 +414,7 @@ showUiBtn.addEventListener('click', () => {
 removeModeBtn.addEventListener('click', () => {
   const next = !interaction.isRemoveMode();
   interaction.setRemoveMode(next);
-  syncRemoveModeButton();
+  syncRemoveModeUI();
   showToast(next ? '轻点树上挂件即可取下' : '已切回装扮模式');
 });
 
@@ -439,6 +435,8 @@ window.addEventListener('keydown', (event) => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
     event.preventDefault();
     interaction.undo();
+  } else if (event.key === 'Escape' && controlDrawer.classList.contains('is-open')) {
+    setDrawerOpen(false);
   } else if (
     !event.ctrlKey &&
     !event.metaKey &&
