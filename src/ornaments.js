@@ -23,6 +23,7 @@ export const ORNAMENT_CATALOG = [
     surfaceOffset: 0.085,
     alignToNormal: false,
     defaultScale: 1.0,
+    previewRotation: [0.16, 0.35, 0],
     buildMesh: () => createBaubleMesh(0x9e1b2d, 0x2b050b, 0.32, 0.18),
   },
   {
@@ -32,6 +33,7 @@ export const ORNAMENT_CATALOG = [
     surfaceOffset: 0.085,
     alignToNormal: false,
     defaultScale: 1.0,
+    previewRotation: [0.16, -0.35, 0],
     buildMesh: () => createBaubleMesh(0xd9b36c, 0x3b2a0b, 0.86, 0.24),
   },
   {
@@ -41,6 +43,7 @@ export const ORNAMENT_CATALOG = [
     surfaceOffset: 0.048,
     alignToNormal: true,
     defaultScale: 1.0,
+    previewRotation: [0.12, 0.32, 0],
     buildMesh: createMiniStarMesh,
   },
   {
@@ -50,6 +53,7 @@ export const ORNAMENT_CATALOG = [
     surfaceOffset: 0.078,
     alignToNormal: true,
     defaultScale: 1.0,
+    previewRotation: [0.34, 0.64, 0.04],
     buildMesh: createGiftBoxMesh,
   },
   {
@@ -59,6 +63,7 @@ export const ORNAMENT_CATALOG = [
     surfaceOffset: 0.052,
     alignToNormal: true,
     defaultScale: 1.0,
+    previewRotation: [0.06, 0.22, -0.22],
     buildMesh: createCandyCaneMesh,
   },
   {
@@ -68,6 +73,7 @@ export const ORNAMENT_CATALOG = [
     surfaceOffset: 0.075,
     alignToNormal: false,
     defaultScale: 1.0,
+    previewRotation: [0.14, 0.22, 0.16],
     buildMesh: createBellMesh,
   },
 ];

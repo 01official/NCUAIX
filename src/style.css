@@ -593,19 +593,76 @@ body.ui-hidden .restore-link:hover {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 18px;
-  padding: 4px 8px;
+  gap: 14px;
+  padding: 2px 6px;
 }
 
-.bead-btn {
+.ornament-obj-btn {
   appearance: none;
   border: 0;
   padding: 0;
+  width: 44px;
+  height: 44px;
+  background: transparent;
+  cursor: pointer;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.76;
+  transform: scale(0.92);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease,
+    filter 0.2s ease;
+}
+
+.ornament-obj-btn::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
+
+.ornament-obj-btn::after {
+  content: "";
+  position: absolute;
+  bottom: -4px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--champagne);
+  transform: translateX(-50%) scale(0);
+  opacity: 0;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.ornament-obj-btn:hover {
+  opacity: 0.96;
+  transform: translateY(-3px) scale(1.04);
+}
+
+.ornament-obj-btn.is-active {
+  opacity: 1;
+  transform: translateY(-6px) scale(1.16);
+  filter: drop-shadow(0 0 10px rgba(223, 193, 139, 0.38));
+}
+
+.ornament-obj-btn.is-active::after {
+  transform: translateX(-50%) scale(1);
+  opacity: 0.9;
+}
+
+.ornament-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  filter: drop-shadow(0 5px 10px rgba(0, 0, 0, 0.62));
+}
+
+.bead-fallback {
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  cursor: pointer;
-  position: relative;
   background: radial-gradient(
     circle at 32% 28%,
     rgba(255, 255, 255, 0.55) 0%,
@@ -613,23 +670,6 @@ body.ui-hidden .restore-link:hover {
     rgba(0, 0, 0, 0.45) 100%
   );
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.52), inset 0 0 0 1px rgba(255, 255, 255, 0.18);
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
-}
-
-.bead-btn::before {
-  content: "";
-  position: absolute;
-  inset: -10px;
-}
-
-.bead-btn:hover {
-  transform: translateY(-2px) scale(1.06);
-}
-
-.bead-btn.is-active {
-  transform: translateY(-4px) scale(1.1);
-  outline: 1px solid rgba(223, 193, 139, 0.85);
-  outline-offset: 4px;
 }
 
 .tray-utils {
@@ -828,12 +868,12 @@ body.ui-hidden .restore-link:hover {
   }
 
   .bead-row {
-    gap: 18px;
+    gap: 10px;
   }
 
-  .bead-btn {
-    width: 30px;
-    height: 30px;
+  .ornament-obj-btn {
+    width: 44px;
+    height: 44px;
   }
 
   .util-link {

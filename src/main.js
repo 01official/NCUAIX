@@ -7,6 +7,7 @@ import { createMusicBox } from './audio.js';
 import { CITY_PRESETS, formatCoordLabel } from './starCatalog.js';
 import { encodeTreeShareUrl, decodeTreeShareHash } from './share.js';
 import { ORNAMENT_CATALOG, getOrnamentConfig } from './ornaments.js';
+import { renderOrnamentThumbnails } from './ornamentPreview.js';
 import { setupOrnamentInteraction } from './interaction.js';
 
 const DARKNESS_STORAGE_KEY = 'ncuaix_sky_darkness_v1';
@@ -342,19 +343,34 @@ function syncRemoveModeUI() {
   }
 }
 
-// Render boxless tactile bead ornament picker from ORNAMENT_CATALOG
+// Render boxless 3D miniature ornament picker from ORNAMENT_CATALOG
 function renderOrnamentPicker() {
   const buttons = [];
+  const thumbnails = renderOrnamentThumbnails(ORNAMENT_CATALOG);
 
   ORNAMENT_CATALOG.forEach((item, index) => {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'bead-btn';
+    btn.className = 'ornament-obj-btn';
     btn.setAttribute('role', 'radio');
     btn.setAttribute('aria-label', item.name);
     btn.title = item.name;
     btn.dataset.ornamentId = item.id;
-    btn.style.setProperty('--bead-color', item.swatch);
+
+    const thumbUrl = thumbnails.get(item.id);
+    if (thumbUrl) {
+      const img = document.createElement('img');
+      img.className = 'ornament-thumb';
+      img.src = thumbUrl;
+      img.alt = '';
+      img.draggable = false;
+      btn.appendChild(img);
+    } else {
+      const fallback = document.createElement('span');
+      fallback.className = 'bead-fallback';
+      fallback.style.setProperty('--bead-color', item.swatch);
+      btn.appendChild(fallback);
+    }
 
     const isSelected = index === 0;
     btn.classList.toggle('is-active', isSelected);
