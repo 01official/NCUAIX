@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 
-const SNOW_COUNT = 1400;
 const SNOW_RADIUS = 13;
 const SNOW_TOP_Y = 12.5;
 const SNOW_MIN_Y = -0.2;
@@ -32,10 +31,14 @@ function createSnowflakeTexture() {
  * Create a falling snow particle system with per-flake velocity and gentle wind sway.
  */
 export function createSnowSystem() {
-  const positions = new Float32Array(SNOW_COUNT * 3);
-  const meta = new Float32Array(SNOW_COUNT * 4); // speedY, swayFreq, swayAmp, phase
+  const isMobile =
+    window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth <= 768;
+  const snowCount = isMobile ? 850 : 1400;
 
-  for (let i = 0; i < SNOW_COUNT; i++) {
+  const positions = new Float32Array(snowCount * 3);
+  const meta = new Float32Array(snowCount * 4); // speedY, swayFreq, swayAmp, phase
+
+  for (let i = 0; i < snowCount; i++) {
     const angle = Math.random() * Math.PI * 2;
     const radius = Math.sqrt(Math.random()) * SNOW_RADIUS;
     positions[i * 3] = Math.cos(angle) * radius;
@@ -82,7 +85,7 @@ export function createSnowSystem() {
     const posAttr = geometry.attributes.position;
     const arr = posAttr.array;
 
-    for (let i = 0; i < SNOW_COUNT; i++) {
+    for (let i = 0; i < snowCount; i++) {
       const idx3 = i * 3;
       const idx4 = i * 4;
 

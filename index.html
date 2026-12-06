@@ -41,7 +41,7 @@
           aria-controls="control-drawer"
           aria-expanded="false"
         >
-          天穹与灯火
+          天穹<span class="nav-suffix-desktop">与灯火</span>
         </button>
         <button id="btn-share" class="nav-link nav-desktop-only" type="button">
           分享
@@ -59,12 +59,15 @@
       恢复界面
     </button>
 
+    <div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
+
     <aside
       id="control-drawer"
       class="drawer"
       aria-label="天穹与氛围设置"
       aria-hidden="true"
     >
+      <div class="drawer-handle" aria-hidden="true"></div>
       <div class="drawer-header">
         <h2>天穹与氛围</h2>
         <button id="btn-drawer-close" class="drawer-close" type="button">关闭</button>

@@ -278,12 +278,17 @@ function createInstancedBoughs() {
     return (seed - 1) / 2147483646;
   };
 
-  // Build 18 organic branch whorls from bottom to apex (~430 total boughs)
-  const whorls = 18;
+  const isMobile =
+    window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth <= 768;
+
+  // Build organic branch whorls from bottom to apex (slightly lighter on mobile GPU)
+  const whorls = isMobile ? 15 : 18;
   for (let w = 0; w < whorls; w++) {
     const t = w / (whorls - 1);
     const yBase = TREE_BASE_Y + t * TREE_HEIGHT;
-    const branchesInWhorl = Math.round(THREE.MathUtils.lerp(32, 10, t));
+    const branchesInWhorl = Math.round(
+      THREE.MathUtils.lerp(isMobile ? 26 : 32, isMobile ? 9 : 10, t)
+    );
     const attachR = (1 - t) * 0.42 + 0.04;
     const baseReach = 1.56 * Math.pow(1 - t, 0.84) + 0.16;
 
@@ -295,7 +300,10 @@ function createInstancedBoughs() {
 
       const y = yBase + (rand() - 0.5) * 0.16;
       const reach = baseReach * (0.86 + rand() * 0.26);
-      const widthScale = THREE.MathUtils.lerp(1.25, 0.42, t) * (0.85 + rand() * 0.3);
+      const widthScale =
+        THREE.MathUtils.lerp(1.25, 0.42, t) *
+        (0.85 + rand() * 0.3) *
+        (isMobile ? 1.12 : 1.0);
 
       // Lower boughs droop gently; upper boughs near apex tilt slightly upward
       const pitch = THREE.MathUtils.lerp(0.24, -0.32, Math.pow(t, 1.35)) + (rand() - 0.5) * 0.12;

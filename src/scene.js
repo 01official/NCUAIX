@@ -6,20 +6,25 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { createNightSky } from './sky.js';
 
-const INITIAL_TARGET = new THREE.Vector3(0, 2.3, 0);
+function isCoarseOrNarrowViewport(width = window.innerWidth) {
+  return window.matchMedia?.('(pointer: coarse)').matches || width <= 768;
+}
 
 function getAdaptivePixelRatio() {
-  const isCoarseOrNarrow =
-    window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth <= 768;
-  return Math.min(window.devicePixelRatio || 1, isCoarseOrNarrow ? 1.5 : 2);
+  return Math.min(window.devicePixelRatio || 1, isCoarseOrNarrowViewport() ? 1.5 : 2);
+}
+
+function computeInitialTarget(w, h) {
+  const aspect = w / Math.max(h, 1);
+  // Shift tree slightly higher in portrait so the bottom bead tray stays clear of gifts
+  return new THREE.Vector3(0, aspect < 0.85 ? 1.98 : 2.3, 0);
 }
 
 function computeInitialCameraPos(w, h) {
   const aspect = w / Math.max(h, 1);
   if (aspect < 0.85) {
-    // Pull back on tall narrow portrait phones so the full tree, gifts, and star fit comfortably
-    const z = Math.min(14.8, 9.5 * (0.85 / Math.max(aspect, 0.42)));
-    return new THREE.Vector3(0, 3.35, z);
+    const z = Math.min(13.8, 9.2 * (0.85 / Math.max(aspect, 0.44)));
+    return new THREE.Vector3(0, 3.1, z);
   }
   return new THREE.Vector3(0, 3.2, 9.5);
 }
@@ -36,8 +41,7 @@ export function createScene(container) {
   scene.background = new THREE.Color(0x071124);
   scene.fog = new THREE.FogExp2(0x071124, 0.022);
 
-  const isMobileViewport =
-    window.matchMedia?.('(pointer: coarse)').matches || width <= 768;
+  const isMobileViewport = isCoarseOrNarrowViewport(width);
 
   const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 160);
   camera.position.copy(computeInitialCameraPos(width, height));
@@ -57,20 +61,24 @@ export function createScene(container) {
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.06;
-  controls.target.copy(INITIAL_TARGET);
+  controls.target.copy(computeInitialTarget(width, height));
   controls.minDistance = 4.2;
   controls.maxDistance = width / Math.max(height, 1) < 0.85 ? 20 : 16;
   controls.maxPolarAngle = Math.PI * 0.485;
   controls.enablePan = false;
+  controls.rotateSpeed = isMobileViewport ? 0.78 : 1.0;
+  controls.zoomSpeed = isMobileViewport ? 0.88 : 1.0;
   controls.autoRotate = true;
   controls.autoRotateSpeed = 0.75;
   controls.update();
 
-  // Restrained filmic bloom so micro-LEDs and brass facets shimmer without blowing out
+  // Restrained filmic bloom (half resolution on mobile for smooth 60 FPS)
+  const bloomWidth = isMobileViewport ? Math.max(1, Math.floor(width / 2)) : width;
+  const bloomHeight = isMobileViewport ? Math.max(1, Math.floor(height / 2)) : height;
   const composer = new EffectComposer(renderer);
   const renderPass = new RenderPass(scene, camera);
   const bloomPass = new UnrealBloomPass(
-    new THREE.Vector2(width, height),
+    new THREE.Vector2(bloomWidth, bloomHeight),
     0.38,
     0.42,
     0.9
@@ -126,15 +134,21 @@ export function createScene(container) {
   function onResize() {
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
+    const mobile = isCoarseOrNarrowViewport(w);
     const nextPixelRatio = getAdaptivePixelRatio();
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     controls.maxDistance = w / Math.max(h, 1) < 0.85 ? 20 : 16;
+    controls.rotateSpeed = mobile ? 0.78 : 1.0;
+    controls.zoomSpeed = mobile ? 0.88 : 1.0;
     renderer.setSize(w, h);
     renderer.setPixelRatio(nextPixelRatio);
     nightSky.setPixelRatio(nextPixelRatio);
     composer.setSize(w, h);
-    bloomPass.setSize(w, h);
+    bloomPass.setSize(
+      mobile ? Math.max(1, Math.floor(w / 2)) : w,
+      mobile ? Math.max(1, Math.floor(h / 2)) : h
+    );
   }
 
   window.addEventListener('resize', onResize);
@@ -143,7 +157,7 @@ export function createScene(container) {
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
     camera.position.copy(computeInitialCameraPos(w, h));
-    controls.target.copy(INITIAL_TARGET);
+    controls.target.copy(computeInitialTarget(w, h));
     controls.update();
   }
 

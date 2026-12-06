@@ -26,6 +26,9 @@ const musicBtn = document.getElementById('btn-music');
 const drawerToggleBtn = document.getElementById('btn-drawer-toggle');
 const drawerCloseBtn = document.getElementById('btn-drawer-close');
 const controlDrawer = document.getElementById('control-drawer');
+const drawerBackdrop = document.getElementById('drawer-backdrop');
+const drawerHeader = document.querySelector('.drawer-header');
+const drawerHandle = document.querySelector('.drawer-handle');
 const shareBtn = document.getElementById('btn-share');
 const screenshotBtn = document.getElementById('btn-screenshot');
 const drawerShareBtn = document.getElementById('btn-drawer-share');
@@ -192,6 +195,8 @@ function setDrawerOpen(open) {
   const next = Boolean(open);
   controlDrawer.classList.toggle('is-open', next);
   controlDrawer.setAttribute('aria-hidden', String(!next));
+  drawerBackdrop?.classList.toggle('is-open', next);
+  drawerBackdrop?.setAttribute('aria-hidden', String(!next));
   drawerToggleBtn.classList.toggle('is-open', next);
   drawerToggleBtn.setAttribute('aria-expanded', String(next));
 }
@@ -202,6 +207,54 @@ drawerToggleBtn.addEventListener('click', () => {
 
 drawerCloseBtn.addEventListener('click', () => {
   setDrawerOpen(false);
+});
+
+drawerBackdrop?.addEventListener('pointerdown', (event) => {
+  event.stopPropagation();
+});
+
+drawerBackdrop?.addEventListener('click', () => {
+  setDrawerOpen(false);
+});
+
+// Smooth swipe-down gesture to dismiss mobile bottom sheet
+let drawerSwipeStartY = null;
+let drawerSwipeDeltaY = 0;
+
+function onDrawerSwipeStart(event) {
+  if (!controlDrawer.classList.contains('is-open')) return;
+  if (window.innerWidth > 768) return;
+  drawerSwipeStartY = event.touches[0].clientY;
+  drawerSwipeDeltaY = 0;
+  controlDrawer.style.transition = 'none';
+}
+
+function onDrawerSwipeMove(event) {
+  if (drawerSwipeStartY === null) return;
+  const dy = event.touches[0].clientY - drawerSwipeStartY;
+  if (dy > 0) {
+    drawerSwipeDeltaY = dy;
+    controlDrawer.style.transform = `translateY(${dy}px)`;
+    event.preventDefault();
+  }
+}
+
+function onDrawerSwipeEnd() {
+  if (drawerSwipeStartY === null) return;
+  controlDrawer.style.transition = '';
+  controlDrawer.style.transform = '';
+  if (drawerSwipeDeltaY > 55) {
+    setDrawerOpen(false);
+  }
+  drawerSwipeStartY = null;
+  drawerSwipeDeltaY = 0;
+}
+
+[drawerHandle, drawerHeader].forEach((el) => {
+  el?.addEventListener('touchstart', onDrawerSwipeStart, { passive: true });
+  el?.addEventListener('touchmove', onDrawerSwipeMove, { passive: false });
+  el?.addEventListener('touchend', onDrawerSwipeEnd);
+  el?.addEventListener('touchcancel', onDrawerSwipeEnd);
 });
 
 skyLocationBtn.addEventListener('click', () => {
