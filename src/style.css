@@ -1006,6 +1006,10 @@ body.ui-hidden .restore-link:hover {
   transform: translateX(50%) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
 }
 
+.gcard-book.is-dragging {
+  transition: none;
+}
+
 .gcard-base,
 .gcard-leaf,
 .gcard-face {
@@ -1676,9 +1680,14 @@ body.ui-hidden .restore-link:hover {
     display: none;
   }
 
+  .gcard-stage {
+    perspective: 1200px;
+  }
+
   .gcard-book {
     width: min(350px, calc(100vw - 26px));
     height: min(440px, 68dvh);
+    transition: transform 0.72s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   /* On compact portrait screens, flip single panel 180deg rather than side-by-side spread */
@@ -1686,17 +1695,30 @@ body.ui-hidden .restore-link:hover {
     transform: rotateX(var(--tilt-x, 0deg)) rotateY(calc(-180deg + var(--tilt-y, 0deg)));
   }
 
+  .gcard-cover-inside {
+    display: none;
+  }
+
   .gcard-leaf {
     transform-origin: center center;
+    transform-style: flat;
+    transform: translateZ(2px);
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    transition: none;
+  }
+
+  .gcard-cover-front {
+    touch-action: none;
   }
 
   .gcard-book.is-unfolded .gcard-leaf {
-    transform: rotateY(0deg);
+    transform: translateZ(2px);
     pointer-events: none;
   }
 
   .gcard-base {
-    transform: rotateY(180deg);
+    transform: rotateY(180deg) translateZ(2px);
     backface-visibility: hidden;
     -webkit-backface-visibility: hidden;
     padding: 11px;

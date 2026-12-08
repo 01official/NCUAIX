@@ -93,6 +93,12 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
   let foilY = 40;
   let foilOpacity = 0.22;
   let targetFoilOpacity = 0.22;
+  let isPointerActive = false;
+  let isTouchDragging = false;
+  let touchDownX = 0;
+  let touchDownY = 0;
+  let touchDragMoved = false;
+  let suppressNextCoverClick = false;
 
   // Lightweight snow + sparkle particle list inside .gcard-stage
   const particles = [];
@@ -149,10 +155,29 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
     lastFrameMs = nowMs;
 
     const reduceMotion = Boolean(reducedMotionQuery?.matches);
-    const lerpRate = Math.min(1, dt * 10);
-    currentRx += (targetRx - currentRx) * lerpRate;
-    currentRy += (targetRy - currentRy) * lerpRate;
-    foilOpacity += (targetFoilOpacity - foilOpacity) * lerpRate;
+    const isTouchDevice = Boolean(coarsePointerQuery?.matches) || window.innerWidth <= 768;
+    const t = nowMs * 0.001;
+
+    let desiredRx = targetRx;
+    let desiredRy = targetRy;
+    let desiredFoilX = foilX;
+    let desiredFoilY = foilY;
+    let desiredFoilOp = targetFoilOpacity;
+
+    if (!isPointerActive && isTouchDevice && !reduceMotion) {
+      desiredRx = Math.sin(t * 0.95) * 3.6;
+      desiredRy = Math.cos(t * 0.72) * 5.2;
+      desiredFoilX = 50 + Math.cos(t * 0.85) * 24;
+      desiredFoilY = 44 + Math.sin(t * 0.65) * 18;
+      desiredFoilOp = 0.38;
+    }
+
+    const lerpRate = isTouchDragging ? 0.35 : Math.min(1, dt * 10);
+    currentRx += (desiredRx - currentRx) * lerpRate;
+    currentRy += (desiredRy - currentRy) * lerpRate;
+    foilX += (desiredFoilX - foilX) * lerpRate;
+    foilY += (desiredFoilY - foilY) * lerpRate;
+    foilOpacity += (desiredFoilOp - foilOpacity) * lerpRate;
 
     if (bookEl) {
       if (reduceMotion) {
@@ -355,24 +380,66 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
     onOpenChange?.(false);
   }
 
-  function handlePointerMove(event) {
-    if (!isOpenState || coarsePointerQuery?.matches || reducedMotionQuery?.matches || !bookEl) {
-      return;
-    }
+  function applyTiltFromClientPoint(clientX, clientY, maxRx, maxRy, foilOp) {
+    if (!bookEl) return;
     const rect = bookEl.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
 
-    const nx = Math.max(-1, Math.min(1, ((event.clientX - rect.left) / rect.width) * 2 - 1));
-    const ny = Math.max(-1, Math.min(1, ((event.clientY - rect.top) / rect.height) * 2 - 1));
+    const nx = Math.max(-1, Math.min(1, ((clientX - rect.left) / rect.width) * 2 - 1));
+    const ny = Math.max(-1, Math.min(1, ((clientY - rect.top) / rect.height) * 2 - 1));
 
-    targetRx = -ny * 7.5;
-    targetRy = nx * 9.5;
+    targetRx = -ny * maxRx;
+    targetRy = nx * maxRy;
     foilX = (nx * 0.5 + 0.5) * 100;
     foilY = (ny * 0.5 + 0.5) * 100;
-    targetFoilOpacity = 0.52;
+    targetFoilOpacity = foilOp;
+  }
+
+  function handlePointerDown(event) {
+    if (!isOpenState || reducedMotionQuery?.matches || event.pointerType !== 'touch') return;
+    isTouchDragging = true;
+    isPointerActive = true;
+    touchDownX = event.clientX;
+    touchDownY = event.clientY;
+    touchDragMoved = false;
+    suppressNextCoverClick = false;
+    bookEl?.classList.add('is-dragging');
+    applyTiltFromClientPoint(event.clientX, event.clientY, 12, 14, 0.62);
+  }
+
+  function handlePointerMove(event) {
+    if (!isOpenState || reducedMotionQuery?.matches || !bookEl) return;
+
+    if (event.pointerType === 'touch') {
+      if (!isTouchDragging) return;
+      if (Math.hypot(event.clientX - touchDownX, event.clientY - touchDownY) > 12) {
+        touchDragMoved = true;
+      }
+      applyTiltFromClientPoint(event.clientX, event.clientY, 12, 14, 0.62);
+      return;
+    }
+
+    isPointerActive = true;
+    applyTiltFromClientPoint(event.clientX, event.clientY, 7.5, 9.5, 0.52);
+  }
+
+  function handlePointerUp(event) {
+    if (event.pointerType === 'touch' && isTouchDragging) {
+      if (touchDragMoved) {
+        suppressNextCoverClick = true;
+      }
+      isTouchDragging = false;
+      isPointerActive = false;
+      bookEl?.classList.remove('is-dragging');
+      targetRx = 0;
+      targetRy = 0;
+      targetFoilOpacity = 0.28;
+    }
   }
 
   function handlePointerLeave() {
+    if (isTouchDragging) return;
+    isPointerActive = false;
     targetRx = 0;
     targetRy = 0;
     foilX = 50;
@@ -380,7 +447,10 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
     targetFoilOpacity = 0.22;
   }
 
+  bookEl?.addEventListener('pointerdown', handlePointerDown);
   stageEl?.addEventListener('pointermove', handlePointerMove);
+  window.addEventListener('pointerup', handlePointerUp);
+  window.addEventListener('pointercancel', handlePointerUp);
   stageEl?.addEventListener('pointerleave', handlePointerLeave);
   window.addEventListener('resize', ensureFxCanvasSize);
 
@@ -395,6 +465,10 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
   });
 
   coverFrontEl?.addEventListener('click', () => {
+    if (suppressNextCoverClick) {
+      suppressNextCoverClick = false;
+      return;
+    }
     if (isWithinOpenGuard()) return;
     toggleFold(true);
   });
@@ -429,7 +503,10 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
 
   function dispose() {
     stopAnimation();
+    bookEl?.removeEventListener('pointerdown', handlePointerDown);
     stageEl?.removeEventListener('pointermove', handlePointerMove);
+    window.removeEventListener('pointerup', handlePointerUp);
+    window.removeEventListener('pointercancel', handlePointerUp);
     stageEl?.removeEventListener('pointerleave', handlePointerLeave);
     window.removeEventListener('resize', ensureFxCanvasSize);
   }
