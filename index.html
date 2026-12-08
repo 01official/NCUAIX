@@ -35,6 +35,15 @@
           <span>八音盒</span>
         </button>
         <button
+          id="btn-wish-toggle"
+          class="nav-link"
+          type="button"
+          aria-controls="wish-drawer"
+          aria-expanded="false"
+        >
+          许愿
+        </button>
+        <button
           id="btn-drawer-toggle"
           class="nav-link"
           type="button"
@@ -140,6 +149,54 @@
               保存留影
             </button>
           </div>
+        </section>
+      </div>
+    </aside>
+
+    <aside
+      id="wish-drawer"
+      class="drawer"
+      aria-label="冬夜愿望墙"
+      aria-hidden="true"
+    >
+      <div class="drawer-handle" aria-hidden="true"></div>
+      <div class="drawer-header">
+        <h2>冬夜愿望墙</h2>
+        <button id="btn-wish-close" class="drawer-close" type="button">关闭</button>
+      </div>
+
+      <div class="drawer-body">
+        <div id="wish-status" class="wish-status">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span class="wish-status-text">正在连接云端愿望墙…</span>
+        </div>
+
+        <form id="wish-form" class="wish-form" novalidate>
+          <textarea
+            id="wish-text"
+            class="wish-textarea"
+            rows="3"
+            maxlength="80"
+            placeholder="写下一句冬夜愿望，放飞后将化作流星…"
+          ></textarea>
+          <input
+            id="wish-author"
+            class="wish-input"
+            type="text"
+            maxlength="20"
+            placeholder="署名（可选，默认匿名旅人）"
+          />
+          <div class="wish-form-foot">
+            <span id="wish-char-count" class="wish-char-count">0 / 80</span>
+            <button id="btn-wish-submit" class="hairline-action" type="submit">
+              放飞愿望
+            </button>
+          </div>
+        </form>
+
+        <section class="drawer-section">
+          <div class="drawer-label">夜空回响</div>
+          <div id="wish-list" class="wish-list" aria-live="polite"></div>
         </section>
       </div>
     </aside>

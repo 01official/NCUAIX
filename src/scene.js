@@ -195,6 +195,12 @@ export function createScene(container) {
     return nightSky.areConstellationsVisible();
   }
 
+  const wishDirTmp = new THREE.Vector3();
+  function triggerWishStar() {
+    camera.getWorldDirection(wishDirTmp);
+    nightSky.triggerWishStar(wishDirTmp);
+  }
+
   function updateScene(dt, elapsed) {
     nightSky.update(dt, elapsed);
   }
@@ -251,6 +257,7 @@ export function createScene(container) {
     getSkyLocation,
     setConstellationsVisible,
     areConstellationsVisible,
+    triggerWishStar,
     updateScene,
     renderFrame,
     captureScreenshot,

@@ -552,6 +552,116 @@ body.ui-hidden .restore-link:hover {
 }
 
 /* ==========================================================================
+   Wish Wall Drawer Styles
+   ========================================================================== */
+.wish-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  color: var(--text-soft);
+}
+
+.wish-status.is-online .status-dot {
+  background: var(--champagne);
+  box-shadow: 0 0 8px rgba(223, 193, 139, 0.75);
+}
+
+.wish-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wish-textarea,
+.wish-input {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  background: rgba(240, 233, 221, 0.03);
+  color: var(--text-main);
+  padding: 9px 10px;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.55;
+  outline: none;
+  border-radius: 0;
+  transition: border-color 0.18s ease, background-color 0.18s ease;
+}
+
+.wish-textarea {
+  resize: none;
+}
+
+.wish-textarea::placeholder,
+.wish-input::placeholder {
+  color: var(--text-faint);
+}
+
+.wish-textarea:focus,
+.wish-input:focus {
+  border-bottom-color: var(--champagne);
+  background: rgba(240, 233, 221, 0.055);
+}
+
+.wish-form-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 2px;
+}
+
+.wish-char-count {
+  font-size: 11px;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.wish-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.wish-item {
+  padding: 11px 0;
+  border-bottom: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.wish-item:first-child {
+  padding-top: 4px;
+}
+
+.wish-item-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-main);
+  word-break: break-word;
+}
+
+.wish-item-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text-faint);
+  letter-spacing: 0.03em;
+}
+
+.wish-empty {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--text-faint);
+  line-height: 1.6;
+}
+
+/* ==========================================================================
    Bottom Boxless Tactile Ornament Tray
    ========================================================================== */
 .chrome-bottom {
@@ -777,14 +887,14 @@ body.ui-hidden .restore-link:hover {
   }
 
   .chrome-nav {
-    gap: 12px;
+    gap: 10px;
     padding-top: 0;
   }
 
   .nav-link {
     min-height: 38px;
-    font-size: 12.5px;
-    padding: 6px 2px;
+    font-size: 12px;
+    padding: 6px 1px;
   }
 
   .nav-suffix-desktop,
@@ -860,6 +970,11 @@ body.ui-hidden .restore-link:hover {
 
   .drawer-mobile-actions {
     display: flex;
+  }
+
+  .wish-textarea,
+  .wish-input {
+    font-size: 16px;
   }
 
   .chrome-bottom {

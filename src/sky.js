@@ -287,6 +287,10 @@ export function createNightSky(pixelRatio = 1) {
     starMat.uniforms.uPixelRatio.value = nextPixelRatio;
   }
 
+  function triggerWishStar(cameraDir) {
+    shootingStar.trigger(cameraDir, true);
+  }
+
   function update(dt, elapsed) {
     starMat.uniforms.uTime.value = elapsed;
     shootingStar.update(dt);
@@ -324,6 +328,7 @@ export function createNightSky(pixelRatio = 1) {
     getLocation,
     setConstellationsVisible,
     areConstellationsVisible,
+    triggerWishStar,
     update,
     dispose,
   };
@@ -532,16 +537,24 @@ function createShootingStar() {
   const positions = new Float32Array(segments * 3);
   const colors = new Float32Array(segments * 3);
 
-  for (let i = 0; i < segments; i++) {
-    const fade = Math.pow(1 - i / (segments - 1), 1.8);
-    colors[i * 3] = 0.92 * fade;
-    colors[i * 3 + 1] = 0.96 * fade;
-    colors[i * 3 + 2] = 1.0 * fade;
-  }
-
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+  function applyTrailColors(isWish) {
+    const colorAttr = geo.attributes.color;
+    for (let i = 0; i < segments; i++) {
+      const fade = Math.pow(1 - i / (segments - 1), 1.7);
+      if (isWish) {
+        colorAttr.setXYZ(i, 1.0 * fade, 0.89 * fade, 0.64 * fade);
+      } else {
+        colorAttr.setXYZ(i, 0.92 * fade, 0.96 * fade, 1.0 * fade);
+      }
+    }
+    colorAttr.needsUpdate = true;
+  }
+
+  applyTrailColors(false);
 
   const mat = new THREE.LineBasicMaterial({
     vertexColors: true,
@@ -557,36 +570,66 @@ function createShootingStar() {
   line.frustumCulled = false;
 
   let active = false;
+  let isWishMode = false;
   let timer = 0;
   let duration = 1.0;
   let cooldown = 3.5 + Math.random() * 4.0;
   const startPos = new THREE.Vector3();
   const velocity = new THREE.Vector3();
   const tailDir = new THREE.Vector3();
+  const upVec = new THREE.Vector3(0, 1, 0);
 
-  function spawn() {
-    const theta = Math.random() * Math.PI * 2;
-    const elevation = 0.42 + Math.random() * 0.45;
-    const r = 46;
+  function trigger(viewDir, isWish = false) {
+    isWishMode = Boolean(isWish);
+    applyTrailColors(isWishMode);
 
-    startPos.set(
-      Math.cos(theta) * Math.cos(elevation) * r,
-      Math.sin(elevation) * r,
-      Math.sin(theta) * Math.cos(elevation) * r
-    );
+    if (isWishMode && viewDir) {
+      const forward = new THREE.Vector3(viewDir.x, 0, viewDir.z);
+      if (forward.lengthSq() < 0.001) forward.set(0, 0, -1);
+      forward.normalize();
+      const right = new THREE.Vector3(-forward.z, 0, forward.x).normalize();
+      const sweepSign = Math.random() < 0.5 ? 1 : -1;
 
-    const tangent = new THREE.Vector3(
-      -Math.sin(theta),
-      -0.45 - Math.random() * 0.25,
-      Math.cos(theta)
-    ).normalize();
-    if (Math.random() < 0.5) tangent.negate().setY(-Math.abs(tangent.y));
+      startPos
+        .copy(forward)
+        .multiplyScalar(36)
+        .addScaledVector(upVec, 24)
+        .addScaledVector(right, -sweepSign * 16);
 
-    const speed = 18 + Math.random() * 10;
-    velocity.copy(tangent).multiplyScalar(speed);
-    tailDir.copy(tangent).negate();
+      const dir = new THREE.Vector3()
+        .copy(right)
+        .multiplyScalar(sweepSign * 0.85)
+        .addScaledVector(upVec, -0.42)
+        .addScaledVector(forward, 0.08)
+        .normalize();
 
-    duration = 0.85 + Math.random() * 0.45;
+      velocity.copy(dir).multiplyScalar(23);
+      tailDir.copy(dir).negate();
+      duration = 1.45;
+    } else {
+      const theta = Math.random() * Math.PI * 2;
+      const elevation = 0.42 + Math.random() * 0.45;
+      const r = 46;
+
+      startPos.set(
+        Math.cos(theta) * Math.cos(elevation) * r,
+        Math.sin(elevation) * r,
+        Math.sin(theta) * Math.cos(elevation) * r
+      );
+
+      const tangent = new THREE.Vector3(
+        -Math.sin(theta),
+        -0.45 - Math.random() * 0.25,
+        Math.cos(theta)
+      ).normalize();
+      if (Math.random() < 0.5) tangent.negate().setY(-Math.abs(tangent.y));
+
+      const speed = 18 + Math.random() * 10;
+      velocity.copy(tangent).multiplyScalar(speed);
+      tailDir.copy(tangent).negate();
+      duration = 0.85 + Math.random() * 0.45;
+    }
+
     timer = 0;
     active = true;
     line.visible = true;
@@ -595,7 +638,7 @@ function createShootingStar() {
   function update(dt) {
     if (!active) {
       cooldown -= dt;
-      if (cooldown <= 0) spawn();
+      if (cooldown <= 0) trigger(null, false);
       return;
     }
 
@@ -603,6 +646,7 @@ function createShootingStar() {
     const progress = timer / duration;
     if (progress >= 1) {
       active = false;
+      isWishMode = false;
       line.visible = false;
       mat.opacity = 0;
       cooldown = 6.5 + Math.random() * 6.5;
@@ -610,7 +654,8 @@ function createShootingStar() {
     }
 
     const head = startPos.clone().addScaledVector(velocity, timer);
-    const tailLen = 3.8 + Math.sin(progress * Math.PI) * 3.2;
+    const baseTail = isWishMode ? 5.4 : 3.8;
+    const tailLen = baseTail + Math.sin(progress * Math.PI) * 3.2;
     const posAttr = geo.attributes.position;
 
     for (let i = 0; i < segments; i++) {
@@ -625,7 +670,7 @@ function createShootingStar() {
     posAttr.needsUpdate = true;
 
     const envelope = Math.sin(progress * Math.PI);
-    mat.opacity = envelope * 0.9;
+    mat.opacity = envelope * (isWishMode ? 0.98 : 0.9);
   }
 
   function dispose() {
@@ -633,5 +678,5 @@ function createShootingStar() {
     mat.dispose();
   }
 
-  return { line, update, dispose };
+  return { line, trigger, update, dispose };
 }

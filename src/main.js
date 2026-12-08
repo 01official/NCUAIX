@@ -4,6 +4,7 @@ import { createChristmasTree } from './tree.js';
 import { createFairyLights } from './lights.js';
 import { createSnowSystem } from './snow.js';
 import { createMusicBox } from './audio.js';
+import { createWishService } from './wishes.js';
 import { CITY_PRESETS, formatCoordLabel } from './starCatalog.js';
 import { encodeTreeShareUrl, decodeTreeShareHash } from './share.js';
 import { ORNAMENT_CATALOG, getOrnamentConfig } from './ornaments.js';
@@ -24,6 +25,18 @@ const clearBtn = document.getElementById('btn-clear');
 const resetViewBtn = document.getElementById('btn-reset-view');
 
 const musicBtn = document.getElementById('btn-music');
+const wishToggleBtn = document.getElementById('btn-wish-toggle');
+const wishCloseBtn = document.getElementById('btn-wish-close');
+const wishDrawer = document.getElementById('wish-drawer');
+const wishStatusEl = document.getElementById('wish-status');
+const wishStatusTextEl = wishStatusEl?.querySelector('.wish-status-text');
+const wishForm = document.getElementById('wish-form');
+const wishTextInput = document.getElementById('wish-text');
+const wishAuthorInput = document.getElementById('wish-author');
+const wishCharCountEl = document.getElementById('wish-char-count');
+const wishSubmitBtn = document.getElementById('btn-wish-submit');
+const wishListEl = document.getElementById('wish-list');
+
 const drawerToggleBtn = document.getElementById('btn-drawer-toggle');
 const drawerCloseBtn = document.getElementById('btn-drawer-close');
 const controlDrawer = document.getElementById('control-drawer');
@@ -81,6 +94,7 @@ const {
   getSkyLocation,
   setConstellationsVisible,
   areConstellationsVisible,
+  triggerWishStar,
   updateScene,
   renderFrame,
   captureScreenshot,
@@ -192,22 +206,46 @@ function syncToggleRow(btn, isOn) {
 renderCityGrid();
 syncSkyPanelUI();
 
+let activeDrawerName = null; // 'control' | 'wish' | null
+
+function openDrawer(name) {
+  activeDrawerName = name;
+  const controlOpen = name === 'control';
+  const wishOpen = name === 'wish';
+  const anyOpen = controlOpen || wishOpen;
+
+  controlDrawer.classList.toggle('is-open', controlOpen);
+  controlDrawer.setAttribute('aria-hidden', String(!controlOpen));
+  drawerToggleBtn.classList.toggle('is-open', controlOpen);
+  drawerToggleBtn.setAttribute('aria-expanded', String(controlOpen));
+
+  wishDrawer.classList.toggle('is-open', wishOpen);
+  wishDrawer.setAttribute('aria-hidden', String(!wishOpen));
+  wishToggleBtn.classList.toggle('is-open', wishOpen);
+  wishToggleBtn.setAttribute('aria-expanded', String(wishOpen));
+
+  drawerBackdrop?.classList.toggle('is-open', anyOpen);
+  drawerBackdrop?.setAttribute('aria-hidden', String(!anyOpen));
+}
+
 function setDrawerOpen(open) {
-  const next = Boolean(open);
-  controlDrawer.classList.toggle('is-open', next);
-  controlDrawer.setAttribute('aria-hidden', String(!next));
-  drawerBackdrop?.classList.toggle('is-open', next);
-  drawerBackdrop?.setAttribute('aria-hidden', String(!next));
-  drawerToggleBtn.classList.toggle('is-open', next);
-  drawerToggleBtn.setAttribute('aria-expanded', String(next));
+  openDrawer(open ? 'control' : null);
 }
 
 drawerToggleBtn.addEventListener('click', () => {
-  setDrawerOpen(!controlDrawer.classList.contains('is-open'));
+  openDrawer(activeDrawerName === 'control' ? null : 'control');
 });
 
 drawerCloseBtn.addEventListener('click', () => {
-  setDrawerOpen(false);
+  openDrawer(null);
+});
+
+wishToggleBtn.addEventListener('click', () => {
+  openDrawer(activeDrawerName === 'wish' ? null : 'wish');
+});
+
+wishCloseBtn.addEventListener('click', () => {
+  openDrawer(null);
 });
 
 drawerBackdrop?.addEventListener('pointerdown', (event) => {
@@ -215,58 +253,167 @@ drawerBackdrop?.addEventListener('pointerdown', (event) => {
 });
 
 drawerBackdrop?.addEventListener('click', () => {
-  setDrawerOpen(false);
+  openDrawer(null);
 });
 
-// Smooth swipe-down gesture to dismiss mobile bottom sheet
-let drawerSwipeStartY = null;
-let drawerSwipeDeltaY = 0;
+// Smooth swipe-down gesture to dismiss mobile bottom sheets
+function bindDrawerSwipe(drawerEl) {
+  let swipeStartY = null;
+  let swipeDeltaY = 0;
+  const handle = drawerEl.querySelector('.drawer-handle');
+  const header = drawerEl.querySelector('.drawer-header');
 
-function onDrawerSwipeStart(event) {
-  if (!controlDrawer.classList.contains('is-open')) return;
-  if (window.innerWidth > 768) return;
-  drawerSwipeStartY = event.touches[0].clientY;
-  drawerSwipeDeltaY = 0;
-  controlDrawer.style.transition = 'none';
-}
-
-function onDrawerSwipeMove(event) {
-  if (drawerSwipeStartY === null) return;
-  const dy = event.touches[0].clientY - drawerSwipeStartY;
-  if (dy > 0) {
-    drawerSwipeDeltaY = dy;
-    controlDrawer.style.transform = `translateY(${dy}px)`;
-    event.preventDefault();
+  function onStart(event) {
+    if (!drawerEl.classList.contains('is-open')) return;
+    if (window.innerWidth > 768) return;
+    swipeStartY = event.touches[0].clientY;
+    swipeDeltaY = 0;
+    drawerEl.style.transition = 'none';
   }
-}
 
-function onDrawerSwipeEnd() {
-  if (drawerSwipeStartY === null) return;
-  controlDrawer.style.transition = '';
-  controlDrawer.style.transform = '';
-  if (drawerSwipeDeltaY > 55) {
-    setDrawerOpen(false);
+  function onMove(event) {
+    if (swipeStartY === null) return;
+    const dy = event.touches[0].clientY - swipeStartY;
+    if (dy > 0) {
+      swipeDeltaY = dy;
+      drawerEl.style.transform = `translateY(${dy}px)`;
+      event.preventDefault();
+    }
   }
-  drawerSwipeStartY = null;
-  drawerSwipeDeltaY = 0;
+
+  function onEnd() {
+    if (swipeStartY === null) return;
+    drawerEl.style.transition = '';
+    drawerEl.style.transform = '';
+    if (swipeDeltaY > 55) {
+      openDrawer(null);
+    }
+    swipeStartY = null;
+    swipeDeltaY = 0;
+  }
+
+  [handle, header].forEach((el) => {
+    el?.addEventListener('touchstart', onStart, { passive: true });
+    el?.addEventListener('touchmove', onMove, { passive: false });
+    el?.addEventListener('touchend', onEnd);
+    el?.addEventListener('touchcancel', onEnd);
+  });
 }
 
-[drawerHandle, drawerHeader].forEach((el) => {
-  el?.addEventListener('touchstart', onDrawerSwipeStart, { passive: true });
-  el?.addEventListener('touchmove', onDrawerSwipeMove, { passive: false });
-  el?.addEventListener('touchend', onDrawerSwipeEnd);
-  el?.addEventListener('touchcancel', onDrawerSwipeEnd);
-});
+bindDrawerSwipe(controlDrawer);
+bindDrawerSwipe(wishDrawer);
 
 skyLocationBtn.addEventListener('click', () => {
-  setDrawerOpen(true);
+  openDrawer('control');
 });
 
-// Close drawer when tapping/interacting directly with the 3D scene
+// Close any open drawer when tapping/interacting directly with the 3D scene
 renderer.domElement.addEventListener('pointerdown', () => {
-  if (controlDrawer.classList.contains('is-open')) {
-    setDrawerOpen(false);
+  if (activeDrawerName !== null) {
+    openDrawer(null);
   }
+});
+
+// ============================================================================
+// Wish Wall (Firestore + graceful offline fallback + dedicated shooting star)
+// ============================================================================
+function formatWishTime(ms) {
+  const diff = Math.max(0, Date.now() - ms);
+  if (diff < 60_000) return '刚刚';
+  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} 分钟前`;
+  const d = new Date(ms);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function renderWishList(wishes) {
+  if (!wishListEl) return;
+  wishListEl.textContent = '';
+
+  if (!wishes || wishes.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'wish-empty';
+    empty.textContent = '夜空还很安静，写下第一句冬夜愿望吧。';
+    wishListEl.appendChild(empty);
+    return;
+  }
+
+  for (const item of wishes) {
+    const row = document.createElement('article');
+    row.className = 'wish-item';
+
+    const textEl = document.createElement('p');
+    textEl.className = 'wish-item-text';
+    textEl.textContent = item.text;
+
+    const metaEl = document.createElement('div');
+    metaEl.className = 'wish-item-meta';
+
+    const authorSpan = document.createElement('span');
+    authorSpan.textContent = item.author || '匿名旅人';
+
+    const timeSpan = document.createElement('span');
+    timeSpan.textContent = formatWishTime(item.createdAtMs);
+
+    metaEl.append(authorSpan, timeSpan);
+    row.append(textEl, metaEl);
+    wishListEl.appendChild(row);
+  }
+}
+
+const wishService = createWishService({
+  onStatusChange: ({ online, text }) => {
+    wishStatusEl?.classList.toggle('is-online', Boolean(online));
+    if (wishStatusTextEl) {
+      wishStatusTextEl.textContent = text;
+    }
+  },
+  onWishesChange: renderWishList,
+});
+
+wishTextInput?.addEventListener('input', () => {
+  const len = wishTextInput.value.length;
+  if (wishCharCountEl) {
+    wishCharCountEl.textContent = `${len} / 80`;
+  }
+});
+
+wishForm?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!wishTextInput || !wishSubmitBtn) return;
+
+  wishSubmitBtn.disabled = true;
+  wishSubmitBtn.textContent = '放飞中…';
+
+  const result = await wishService.submitWish({
+    text: wishTextInput.value,
+    author: wishAuthorInput?.value || '',
+  });
+
+  wishSubmitBtn.disabled = false;
+  wishSubmitBtn.textContent = '放飞愿望';
+
+  if (!result.ok) {
+    showToast(result.error || '愿望提交失败');
+    return;
+  }
+
+  wishTextInput.value = '';
+  if (wishCharCountEl) {
+    wishCharCountEl.textContent = '0 / 80';
+  }
+
+  triggerWishStar();
+
+  if (window.innerWidth <= 768) {
+    openDrawer(null);
+  }
+
+  showToast(
+    result.mode === 'cloud'
+      ? '愿望已同步至云端，化作流星划过夜空'
+      : '愿望已留存，化作流星划过夜空'
+  );
 });
 
 lightModeButtons.forEach((btn) => {
@@ -504,13 +651,15 @@ window.addEventListener('keydown', (event) => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
     event.preventDefault();
     interaction.undo();
-  } else if (event.key === 'Escape' && controlDrawer.classList.contains('is-open')) {
-    setDrawerOpen(false);
+  } else if (event.key === 'Escape' && activeDrawerName !== null) {
+    openDrawer(null);
   } else if (
     !event.ctrlKey &&
     !event.metaKey &&
     !event.altKey &&
-    event.key.toLowerCase() === 'h'
+    event.key.toLowerCase() === 'h' &&
+    document.activeElement?.tagName !== 'TEXTAREA' &&
+    document.activeElement?.tagName !== 'INPUT'
   ) {
     toggleCleanMode();
   }
