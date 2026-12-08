@@ -83,6 +83,39 @@ export function createWishService({ onWishesChange, onStatusChange, onNewRemoteW
   let lastSubmitAt = 0;
   let hasReceivedInitialSnapshot = false;
   const seenIds = new Set();
+  const attemptedSyncIds = new Set();
+
+  function mergeWithLocal(cloudList) {
+    const cloudKeys = new Set(
+      cloudList.map((w) => `${w.text.trim()}::${w.author || '匿名旅人'}`)
+    );
+    const localPending = loadLocalWishes().filter(
+      (w) => !cloudKeys.has(`${String(w.text || '').trim()}::${w.author || '匿名旅人'}`)
+    );
+    return [...cloudList, ...localPending]
+      .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0))
+      .slice(0, MAX_WISHES);
+  }
+
+  async function syncPendingLocalWishes(localList) {
+    if (!db || !isCloudOnline) return;
+    for (const item of localList) {
+      if (!item?.id?.startsWith('local-') || attemptedSyncIds.has(item.id)) continue;
+      attemptedSyncIds.add(item.id);
+      try {
+        const docRef = await addDoc(collection(db, 'wishes'), {
+          text: item.text,
+          author: item.author && item.author !== '匿名旅人' ? item.author : '',
+          createdAt: serverTimestamp(),
+        });
+        seenIds.add(docRef.id);
+        const remaining = loadLocalWishes().filter((w) => w.id !== item.id);
+        saveLocalWishes(remaining);
+      } catch {
+        // Keep in localStorage if cloud write fails
+      }
+    }
+  }
 
   function emitLocalWishes(statusText) {
     onStatusChange?.({ online: false, text: statusText });
@@ -100,6 +133,11 @@ export function createWishService({ onWishesChange, onStatusChange, onNewRemoteW
         db = getFirestore(app);
       }
       onStatusChange?.({ online: false, text: '正在连接云端愿望墙…' });
+      // Show cached/local wishes immediately instead of leaving meteors empty while connecting
+      const initialLocal = loadLocalWishes();
+      if (initialLocal.length > 0) {
+        onWishesChange?.(initialLocal);
+      }
 
       connectTimer = window.setTimeout(() => {
         if (!isCloudOnline) {
@@ -148,7 +186,8 @@ export function createWishService({ onWishesChange, onStatusChange, onNewRemoteW
             }
           }
 
-          onWishesChange?.(list);
+          onWishesChange?.(mergeWithLocal(list));
+          syncPendingLocalWishes(loadLocalWishes());
         },
         (error) => {
           console.warn('[WishWall]', error?.code || 'unknown', error?.message || error);
