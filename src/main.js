@@ -5,6 +5,7 @@ import { createFairyLights } from './lights.js';
 import { createSnowSystem } from './snow.js';
 import { createMusicBox } from './audio.js';
 import { createWishService } from './wishes.js';
+import { createWishMeteorSystem } from './wishMeteors.js';
 import { CITY_PRESETS, formatCoordLabel } from './starCatalog.js';
 import { encodeTreeShareUrl, decodeTreeShareHash } from './share.js';
 import { ORNAMENT_CATALOG, getOrnamentConfig } from './ornaments.js';
@@ -12,6 +13,7 @@ import { renderOrnamentThumbnails } from './ornamentPreview.js';
 import { setupOrnamentInteraction } from './interaction.js';
 
 const DARKNESS_STORAGE_KEY = 'ncuaix_sky_darkness_v1';
+const WISH_METEOR_PREFS_KEY = 'ncuaix_wish_meteor_prefs_v1';
 
 const appContainer = document.getElementById('app');
 const pickerEl = document.getElementById('ornament-picker');
@@ -36,6 +38,27 @@ const wishAuthorInput = document.getElementById('wish-author');
 const wishCharCountEl = document.getElementById('wish-char-count');
 const wishSubmitBtn = document.getElementById('btn-wish-submit');
 const wishListEl = document.getElementById('wish-list');
+const wishDrawerShowerBtn = document.getElementById('btn-wish-drawer-shower');
+const wishDrawerTuneBtn = document.getElementById('btn-wish-drawer-tune');
+
+const wishHoverTag = document.getElementById('wish-hover-tag');
+const wishCardModal = document.getElementById('wish-card-modal');
+const wishCardBackdrop = wishCardModal?.querySelector('.wish-card-backdrop');
+const wishCardCloseBtn = document.getElementById('btn-card-close');
+const wishCardIndexEl = document.getElementById('wish-card-index');
+const wishCardTextEl = document.getElementById('wish-card-text');
+const wishCardAuthorEl = document.getElementById('wish-card-author');
+const wishCardTimeEl = document.getElementById('wish-card-time');
+const wishCardPrevBtn = document.getElementById('btn-card-prev');
+const wishCardNextBtn = document.getElementById('btn-card-next');
+const wishCardWriteBtn = document.getElementById('btn-card-write');
+
+const wishMeteorsBtn = document.getElementById('btn-wish-meteors');
+const wishDensitySlider = document.getElementById('wish-density-slider');
+const wishDensityVal = document.getElementById('wish-density-val');
+const wishIntensitySlider = document.getElementById('wish-intensity-slider');
+const wishIntensityVal = document.getElementById('wish-intensity-val');
+const triggerShowerBtn = document.getElementById('btn-trigger-shower');
 
 const drawerToggleBtn = document.getElementById('btn-drawer-toggle');
 const drawerCloseBtn = document.getElementById('btn-drawer-close');
@@ -77,7 +100,7 @@ function showToast(message) {
 
 const isCoarsePointer = window.matchMedia?.('(pointer: coarse)').matches;
 if (isCoarsePointer && gestureHintEl) {
-  gestureHintEl.textContent = '单指环视 · 双指缩放 · 轻点松枝挂饰';
+  gestureHintEl.textContent = '单指环视 · 轻点松枝挂饰 · 捕捉流星拆贺卡';
 }
 
 const {
@@ -110,7 +133,25 @@ const snow = createSnowSystem();
 scene.add(snow.snowPoints);
 
 const musicBox = createMusicBox();
+const wishMeteors = createWishMeteorSystem({
+  camera,
+  domElement: renderer.domElement,
+  isMobile: isCoarsePointer || window.innerWidth <= 768,
+});
+scene.add(wishMeteors.group);
+
 const sharedData = decodeTreeShareHash(window.location.hash);
+
+let currentWishes = [];
+let activeCardIndex = -1;
+
+function isCardOpen() {
+  return Boolean(wishCardModal?.classList.contains('is-open'));
+}
+
+function hideWishHoverTag() {
+  wishHoverTag?.classList.remove('is-visible');
+}
 
 function updateCountUI(count) {
   countEl.textContent = String(count);
@@ -128,6 +169,34 @@ const interaction = setupOrnamentInteraction({
   onCountChange: updateCountUI,
   onNotify: showToast,
   onPlace: () => musicBox.playPlaceChime(),
+  onCheckCustomHover: (event) => {
+    if (!event || isCardOpen()) {
+      wishMeteors.clearHover();
+      hideWishHoverTag();
+      return false;
+    }
+    const hit = wishMeteors.updateHover(event.clientX, event.clientY);
+    if (!hit) {
+      hideWishHoverTag();
+      return false;
+    }
+    if (wishHoverTag) {
+      const author = hit.wish.author || '匿名旅人';
+      wishHoverTag.textContent = `轻点拆阅 · ${author}`;
+      wishHoverTag.style.left = `${hit.screenX}px`;
+      wishHoverTag.style.top = `${hit.screenY}px`;
+      wishHoverTag.classList.add('is-visible');
+    }
+    return true;
+  },
+  onCustomTap: (event) => {
+    if (isCardOpen()) return true;
+    const isTouch = event.pointerType === 'touch';
+    const hitWish = wishMeteors.handleTap(event.clientX, event.clientY, isTouch);
+    if (!hitWish) return false;
+    openWishCard(hitWish);
+    return true;
+  },
 });
 
 // Restore saved sky darkness unless overridden by a shared URL
@@ -315,7 +384,7 @@ renderer.domElement.addEventListener('pointerdown', () => {
 });
 
 // ============================================================================
-// Wish Wall (Firestore + graceful offline fallback + dedicated shooting star)
+// Wish Wall & Greeting Card Modal
 // ============================================================================
 function formatWishTime(ms) {
   const diff = Math.max(0, Date.now() - ms);
@@ -325,6 +394,97 @@ function formatWishTime(ms) {
   const pad = (n) => String(n).padStart(2, '0');
   return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
+
+function formatCardDate(ms) {
+  const d = new Date(ms || Date.now());
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function padTwo(num) {
+  return String(num).padStart(2, '0');
+}
+
+function openWishCard(wishOrIndex) {
+  if (!wishCardModal) return;
+
+  let wish = null;
+  let index = -1;
+
+  if (typeof wishOrIndex === 'number') {
+    index = wishOrIndex;
+    wish = currentWishes[index] || null;
+  } else if (wishOrIndex && typeof wishOrIndex === 'object') {
+    wish = wishOrIndex;
+    index = currentWishes.findIndex(
+      (item) => item.id === wish.id || (item.text === wish.text && item.createdAtMs === wish.createdAtMs)
+    );
+  }
+
+  if (!wish) return;
+
+  activeCardIndex = index;
+  openDrawer(null);
+  hideWishHoverTag();
+  wishMeteors.clearHover();
+
+  if (wishCardTextEl) {
+    wishCardTextEl.textContent = wish.text;
+  }
+  if (wishCardAuthorEl) {
+    wishCardAuthorEl.textContent = `—— ${wish.author || '匿名旅人'}`;
+  }
+  if (wishCardTimeEl) {
+    wishCardTimeEl.textContent = formatCardDate(wish.createdAtMs);
+  }
+
+  const total = Math.max(1, currentWishes.length);
+  const displayIdx = index >= 0 ? index + 1 : 1;
+  if (wishCardIndexEl) {
+    wishCardIndexEl.textContent = `No. ${padTwo(displayIdx)} / ${padTwo(total)}`;
+  }
+
+  if (wishCardPrevBtn) {
+    wishCardPrevBtn.disabled = total <= 1 || index <= 0;
+  }
+  if (wishCardNextBtn) {
+    wishCardNextBtn.disabled = total <= 1 || index < 0 || index >= currentWishes.length - 1;
+  }
+
+  wishCardModal.classList.add('is-open');
+  wishCardModal.setAttribute('aria-hidden', 'false');
+  musicBox.playCardChime();
+}
+
+function closeWishCard() {
+  if (!wishCardModal) return;
+  wishCardModal.classList.remove('is-open');
+  wishCardModal.setAttribute('aria-hidden', 'true');
+  activeCardIndex = -1;
+}
+
+wishCardBackdrop?.addEventListener('click', closeWishCard);
+wishCardCloseBtn?.addEventListener('click', closeWishCard);
+
+wishCardPrevBtn?.addEventListener('click', () => {
+  if (activeCardIndex > 0) {
+    openWishCard(activeCardIndex - 1);
+  }
+});
+
+wishCardNextBtn?.addEventListener('click', () => {
+  if (activeCardIndex >= 0 && activeCardIndex < currentWishes.length - 1) {
+    openWishCard(activeCardIndex + 1);
+  }
+});
+
+wishCardWriteBtn?.addEventListener('click', () => {
+  closeWishCard();
+  openDrawer('wish');
+  window.setTimeout(() => {
+    wishTextInput?.focus();
+  }, 240);
+});
 
 function renderWishList(wishes) {
   if (!wishListEl) return;
@@ -341,6 +501,9 @@ function renderWishList(wishes) {
   for (const item of wishes) {
     const row = document.createElement('article');
     row.className = 'wish-item';
+    row.tabIndex = 0;
+    row.setAttribute('role', 'button');
+    row.setAttribute('aria-label', `展开 ${item.author || '匿名旅人'} 的冬夜贺卡`);
 
     const textEl = document.createElement('p');
     textEl.className = 'wish-item-text';
@@ -357,6 +520,13 @@ function renderWishList(wishes) {
 
     metaEl.append(authorSpan, timeSpan);
     row.append(textEl, metaEl);
+    row.addEventListener('click', () => openWishCard(item));
+    row.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        openWishCard(item);
+      }
+    });
     wishListEl.appendChild(row);
   }
 }
@@ -368,7 +538,15 @@ const wishService = createWishService({
       wishStatusTextEl.textContent = text;
     }
   },
-  onWishesChange: renderWishList,
+  onWishesChange: (wishes) => {
+    currentWishes = Array.isArray(wishes) ? wishes : [];
+    renderWishList(currentWishes);
+    wishMeteors.setWishes(currentWishes);
+  },
+  onNewRemoteWish: (wish) => {
+    wishMeteors.spawnHeroWish(wish);
+    triggerWishStar();
+  },
 });
 
 wishTextInput?.addEventListener('input', () => {
@@ -404,6 +582,9 @@ wishForm?.addEventListener('submit', async (event) => {
   }
 
   triggerWishStar();
+  if (result.wish) {
+    wishMeteors.spawnHeroWish(result.wish);
+  }
 
   if (window.innerWidth <= 768) {
     openDrawer(null);
@@ -411,9 +592,113 @@ wishForm?.addEventListener('submit', async (event) => {
 
   showToast(
     result.mode === 'cloud'
-      ? '愿望已同步至云端，化作流星划过夜空'
-      : '愿望已留存，化作流星划过夜空'
+      ? '愿望已同步至云端，轻点夜空流星可展开贺卡'
+      : '愿望已留存，轻点夜空流星可展开贺卡'
   );
+});
+
+// ============================================================================
+// Adjustable Wish Meteor Controls
+// ============================================================================
+function loadWishMeteorPrefs() {
+  const defaults = { enabled: true, density: 0.65, intensity: 0.75 };
+  try {
+    const raw = localStorage.getItem(WISH_METEOR_PREFS_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw);
+    return {
+      enabled: typeof parsed.enabled === 'boolean' ? parsed.enabled : defaults.enabled,
+      density: Number.isFinite(parsed.density)
+        ? Math.max(0, Math.min(1, parsed.density))
+        : defaults.density,
+      intensity: Number.isFinite(parsed.intensity)
+        ? Math.max(0, Math.min(1, parsed.intensity))
+        : defaults.intensity,
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+function saveWishMeteorPrefs() {
+  try {
+    localStorage.setItem(
+      WISH_METEOR_PREFS_KEY,
+      JSON.stringify({
+        enabled: wishMeteors.isEnabled(),
+        density: wishMeteors.getDensity(),
+        intensity: wishMeteors.getIntensity(),
+      })
+    );
+  } catch {
+    // Ignore storage restrictions
+  }
+}
+
+function syncWishMeteorUI() {
+  const on = wishMeteors.isEnabled();
+  syncToggleRow(wishMeteorsBtn, on);
+
+  const densityPct = Math.round(wishMeteors.getDensity() * 100);
+  if (wishDensitySlider) wishDensitySlider.value = String(densityPct);
+  if (wishDensityVal) wishDensityVal.textContent = `${densityPct}%`;
+
+  const intensityPct = Math.round(wishMeteors.getIntensity() * 100);
+  if (wishIntensitySlider) wishIntensitySlider.value = String(intensityPct);
+  if (wishIntensityVal) wishIntensityVal.textContent = `${intensityPct}%`;
+}
+
+const initialMeteorPrefs = loadWishMeteorPrefs();
+wishMeteors.setEnabled(initialMeteorPrefs.enabled);
+wishMeteors.setDensity(initialMeteorPrefs.density);
+wishMeteors.setIntensity(initialMeteorPrefs.intensity);
+syncWishMeteorUI();
+
+wishMeteorsBtn?.addEventListener('click', () => {
+  const next = !wishMeteors.isEnabled();
+  wishMeteors.setEnabled(next);
+  saveWishMeteorPrefs();
+  syncWishMeteorUI();
+  showToast(next ? '已开启心愿流星雨' : '已暂停心愿流星雨');
+});
+
+wishDensitySlider?.addEventListener('input', () => {
+  const val01 = Number(wishDensitySlider.value) / 100;
+  wishMeteors.setDensity(val01);
+  if (wishDensityVal) wishDensityVal.textContent = `${wishDensitySlider.value}%`;
+  saveWishMeteorPrefs();
+});
+
+wishIntensitySlider?.addEventListener('input', () => {
+  const val01 = Number(wishIntensitySlider.value) / 100;
+  wishMeteors.setIntensity(val01);
+  if (wishIntensityVal) wishIntensityVal.textContent = `${wishIntensitySlider.value}%`;
+  saveWishMeteorPrefs();
+});
+
+function handleTriggerShower() {
+  if (!wishMeteors.isEnabled()) {
+    wishMeteors.setEnabled(true);
+    saveWishMeteorPrefs();
+    syncWishMeteorUI();
+  }
+  const ok = wishMeteors.triggerShower(3);
+  if (!ok) {
+    showToast('夜空还没有祝福，先写下第一句冬夜愿望吧');
+    openDrawer('wish');
+    window.setTimeout(() => wishTextInput?.focus(), 220);
+    return;
+  }
+  if (window.innerWidth <= 768 || activeDrawerName === 'wish') {
+    openDrawer(null);
+  }
+  showToast('心愿流星雨正在坠落，轻点流星可拆阅贺卡');
+}
+
+triggerShowerBtn?.addEventListener('click', handleTriggerShower);
+wishDrawerShowerBtn?.addEventListener('click', handleTriggerShower);
+wishDrawerTuneBtn?.addEventListener('click', () => {
+  openDrawer('control');
 });
 
 lightModeButtons.forEach((btn) => {
@@ -615,6 +900,8 @@ function toggleCleanMode(forceHidden) {
       : !document.body.classList.contains('ui-hidden');
   if (next) {
     setDrawerOpen(false);
+    closeWishCard();
+    hideWishHoverTag();
   }
   document.body.classList.toggle('ui-hidden', next);
 }
@@ -651,8 +938,20 @@ window.addEventListener('keydown', (event) => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
     event.preventDefault();
     interaction.undo();
-  } else if (event.key === 'Escape' && activeDrawerName !== null) {
-    openDrawer(null);
+  } else if (event.key === 'Escape') {
+    if (isCardOpen()) {
+      closeWishCard();
+    } else if (activeDrawerName !== null) {
+      openDrawer(null);
+    }
+  } else if (isCardOpen() && event.key === 'ArrowLeft') {
+    if (activeCardIndex > 0) {
+      openWishCard(activeCardIndex - 1);
+    }
+  } else if (isCardOpen() && event.key === 'ArrowRight') {
+    if (activeCardIndex >= 0 && activeCardIndex < currentWishes.length - 1) {
+      openWishCard(activeCardIndex + 1);
+    }
   } else if (
     !event.ctrlKey &&
     !event.metaKey &&
@@ -676,6 +975,7 @@ function animate() {
 
   topStar.rotation.y += dt * 0.45;
   updateScene(dt, elapsed);
+  wishMeteors.update(dt, elapsed);
   fairyLights.update(elapsed);
   snow.update(dt, elapsed);
   interaction.update(dt);

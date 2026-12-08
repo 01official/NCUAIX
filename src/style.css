@@ -362,6 +362,12 @@ body.ui-hidden .restore-link:hover {
   color: var(--text-faint);
 }
 
+.drawer-sublabel {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--text-soft);
+}
+
 .drawer-value {
   font-size: 12px;
   font-weight: 500;
@@ -619,21 +625,61 @@ body.ui-hidden .restore-link:hover {
   font-variant-numeric: tabular-nums;
 }
 
+.wish-drawer-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.inline-text-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 2px 0;
+  font-family: inherit;
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  color: var(--champagne);
+  cursor: pointer;
+  transition: opacity 0.16s ease, color 0.16s ease;
+}
+
+.inline-text-btn:hover {
+  opacity: 0.8;
+}
+
+.wish-drawer-caption {
+  margin: -2px 0 4px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-faint);
+}
+
 .wish-list {
   display: flex;
   flex-direction: column;
 }
 
 .wish-item {
-  padding: 11px 0;
+  padding: 11px 6px;
+  margin: 0 -6px;
   border-bottom: 1px solid var(--hairline);
   display: flex;
   flex-direction: column;
   gap: 5px;
+  cursor: pointer;
+  transition: background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.wish-item:hover,
+.wish-item:focus-visible {
+  background: rgba(223, 193, 139, 0.07);
+  border-bottom-color: rgba(223, 193, 139, 0.32);
+  outline: none;
 }
 
 .wish-item:first-child {
-  padding-top: 4px;
+  padding-top: 8px;
 }
 
 .wish-item-text {
@@ -841,6 +887,284 @@ body.ui-hidden .restore-link:hover {
   opacity: 0.55;
 }
 
+#app canvas.is-hovering-wish {
+  cursor: pointer;
+}
+
+/* ==========================================================================
+   Wish Meteor Floating Hover Tag
+   ========================================================================== */
+.wish-hover-tag {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 25;
+  padding: 4px 10px;
+  background: rgba(7, 10, 16, 0.84);
+  border-bottom: 1px solid rgba(223, 193, 139, 0.55);
+  color: var(--champagne);
+  font-size: 11.5px;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, -135%);
+  transition: opacity 0.15s ease;
+}
+
+.wish-hover-tag.is-visible {
+  opacity: 1;
+}
+
+/* ==========================================================================
+   Letterpress Winter Greeting Card Modal
+   ========================================================================== */
+.wish-card-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 16px;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.28s ease, visibility 0.28s ease;
+}
+
+.wish-card-modal.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.wish-card-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(3, 6, 12, 0.64);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.wish-card {
+  position: relative;
+  z-index: 1;
+  width: min(440px, calc(100vw - 32px));
+  padding: 12px;
+  background: linear-gradient(155deg, #faf5ec 0%, #f1e8d8 58%, #e9dec9 100%);
+  color: #231e18;
+  box-shadow:
+    0 28px 70px rgba(0, 0, 0, 0.58),
+    0 0 0 1px rgba(216, 194, 157, 0.45);
+  transform: perspective(900px) rotateX(6deg) translateY(18px) scale(0.96);
+  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wish-card-modal.is-open .wish-card {
+  transform: perspective(900px) rotateX(0deg) translateY(0) scale(1);
+}
+
+.wish-card-inner {
+  border: 1px solid rgba(164, 134, 86, 0.44);
+  padding: 22px 24px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.wish-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.wish-card-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #8a6c3e;
+}
+
+.wish-card-crest {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.wish-card-kicker {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #7c6137;
+}
+
+.wish-card-top-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.wish-card-index {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+  color: rgba(79, 65, 46, 0.65);
+}
+
+.wish-card-close {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 2px 0;
+  font-family: inherit;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: rgba(54, 44, 30, 0.72);
+  cursor: pointer;
+  transition: color 0.16s ease;
+}
+
+.wish-card-close:hover {
+  color: #231e18;
+}
+
+.wish-card-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: rgba(154, 123, 73, 0.6);
+}
+
+.wish-card-rule {
+  flex: 1;
+  height: 1px;
+  background: rgba(164, 134, 86, 0.28);
+}
+
+.wish-card-diamond {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+}
+
+.wish-card-body {
+  min-height: 96px;
+  display: flex;
+  align-items: center;
+  padding: 6px 2px;
+}
+
+.wish-card-text {
+  margin: 0;
+  width: 100%;
+  font-family: var(--font-serif);
+  font-size: 1.18rem;
+  line-height: 1.9;
+  color: #231e18;
+  max-height: 36dvh;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.wish-card-signoff {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.wish-card-seal {
+  width: 44px;
+  height: 44px;
+  color: rgba(154, 72, 60, 0.65);
+  flex-shrink: 0;
+}
+
+.wish-card-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  text-align: right;
+}
+
+.wish-card-author {
+  font-family: var(--font-serif);
+  font-size: 0.96rem;
+  color: #4f412e;
+}
+
+.wish-card-time {
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  color: rgba(88, 72, 48, 0.68);
+  font-variant-numeric: tabular-nums;
+}
+
+.wish-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(164, 134, 86, 0.26);
+}
+
+.wish-card-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.card-nav-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 4px 2px;
+  font-family: inherit;
+  font-size: 12.5px;
+  letter-spacing: 0.06em;
+  color: #4f412e;
+  cursor: pointer;
+  transition: opacity 0.16s ease, color 0.16s ease;
+}
+
+.card-nav-btn:hover:not(:disabled) {
+  color: #1a1510;
+}
+
+.card-nav-btn:disabled {
+  opacity: 0.32;
+  cursor: not-allowed;
+}
+
+.card-nav-sep {
+  font-size: 11px;
+  color: rgba(88, 72, 48, 0.42);
+}
+
+.card-write-btn {
+  appearance: none;
+  border: 1px solid rgba(124, 97, 55, 0.55);
+  background: rgba(164, 134, 86, 0.08);
+  color: #3a2e1f;
+  padding: 6px 14px;
+  font-family: inherit;
+  font-size: 12.5px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.card-write-btn:hover {
+  background: rgba(164, 134, 86, 0.16);
+  border-color: #7c6137;
+}
+
 /* ==========================================================================
    Subtle Editorial Toast
    ========================================================================== */
@@ -1003,6 +1327,33 @@ body.ui-hidden .restore-link:hover {
     top: calc(58px + env(safe-area-inset-top));
     max-width: calc(100vw - 28px);
     text-align: center;
+  }
+
+  .wish-hover-tag {
+    display: none;
+  }
+
+  .wish-card {
+    padding: 10px;
+  }
+
+  .wish-card-inner {
+    padding: 18px 18px 16px;
+    gap: 14px;
+  }
+
+  .wish-card-text {
+    font-size: 1.06rem;
+    line-height: 1.85;
+  }
+
+  .wish-card-close,
+  .card-nav-btn,
+  .card-write-btn,
+  .inline-text-btn {
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
   }
 }
 

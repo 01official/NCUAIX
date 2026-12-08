@@ -230,6 +230,14 @@ export function createMusicBox() {
     scheduleBellNote(NOTE_FREQ.C6, now + 0.065, 0.55, 0.22);
   }
 
+  function playCardChime() {
+    if (!enabled || !audioCtx || audioCtx.state !== 'running') return;
+    const now = audioCtx.currentTime + 0.01;
+    scheduleBellNote(NOTE_FREQ.E5, now, 0.42, 0.16);
+    scheduleBellNote(NOTE_FREQ.G5, now + 0.075, 0.48, 0.18);
+    scheduleBellNote(NOTE_FREQ.C6, now + 0.15, 0.62, 0.2);
+  }
+
   function dispose() {
     enabled = false;
     if (schedulerId !== null) {
@@ -247,6 +255,7 @@ export function createMusicBox() {
     setEnabled,
     isEnabled,
     playPlaceChime,
+    playCardChime,
     dispose,
   };
 }

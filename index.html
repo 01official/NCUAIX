@@ -112,6 +112,53 @@
         </section>
 
         <section class="drawer-section">
+          <div class="drawer-label">心愿流星</div>
+          <div class="toggle-list">
+            <button id="btn-wish-meteors" class="toggle-row is-on" type="button">
+              <span>心愿流星雨</span>
+              <span class="toggle-state">开</span>
+            </button>
+          </div>
+          <div class="drawer-label-row">
+            <span class="drawer-sublabel">流星频率</span>
+            <strong id="wish-density-val" class="drawer-value">65%</strong>
+          </div>
+          <input
+            id="wish-density-slider"
+            class="hairline-slider"
+            type="range"
+            min="0"
+            max="100"
+            value="65"
+            aria-label="流星频率"
+          />
+          <div class="slider-ends" aria-hidden="true">
+            <span>疏</span>
+            <span>密</span>
+          </div>
+          <div class="drawer-label-row">
+            <span class="drawer-sublabel">流光显眼度</span>
+            <strong id="wish-intensity-val" class="drawer-value">75%</strong>
+          </div>
+          <input
+            id="wish-intensity-slider"
+            class="hairline-slider"
+            type="range"
+            min="0"
+            max="100"
+            value="75"
+            aria-label="流光显眼度"
+          />
+          <div class="slider-ends" aria-hidden="true">
+            <span>柔</span>
+            <span>耀</span>
+          </div>
+          <button id="btn-trigger-shower" class="hairline-action" type="button">
+            唤起一场流星雨
+          </button>
+        </section>
+
+        <section class="drawer-section">
           <div class="drawer-label-row">
             <span class="drawer-label">夜空暗度</span>
             <strong id="sky-darkness-val" class="drawer-value">78%</strong>
@@ -195,7 +242,19 @@
         </form>
 
         <section class="drawer-section">
-          <div class="drawer-label">夜空回响</div>
+          <div class="drawer-label-row">
+            <span class="drawer-label">夜空回响</span>
+            <div class="wish-drawer-tools">
+              <button id="btn-wish-drawer-shower" class="inline-text-btn" type="button">
+                唤起流星
+              </button>
+              <span class="util-sep" aria-hidden="true">/</span>
+              <button id="btn-wish-drawer-tune" class="inline-text-btn" type="button">
+                调节流星
+              </button>
+            </div>
+          </div>
+          <p class="wish-drawer-caption">轻点夜空坠落的流星或下方愿望，展开冬夜贺卡</p>
           <div id="wish-list" class="wish-list" aria-live="polite"></div>
         </section>
       </div>
@@ -218,8 +277,81 @@
         <span class="util-sep" aria-hidden="true">/</span>
         <button id="btn-reset-view" class="util-link" type="button">回正</button>
       </div>
-      <p id="gesture-hint" class="gesture-hint">拖拽环视 · 轻点松枝挂饰 · 右键取下</p>
+      <p id="gesture-hint" class="gesture-hint">
+        拖拽环视 · 轻点松枝挂饰 · 捕捉坠落流星拆贺卡
+      </p>
     </footer>
+
+    <div id="wish-hover-tag" class="wish-hover-tag" aria-hidden="true"></div>
+
+    <div
+      id="wish-card-modal"
+      class="wish-card-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="wish-card-title"
+      aria-hidden="true"
+    >
+      <div class="wish-card-backdrop" aria-hidden="true"></div>
+      <article class="wish-card">
+        <div class="wish-card-inner">
+          <header class="wish-card-top">
+            <div class="wish-card-brand">
+              <svg
+                class="wish-card-crest"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.35"
+                aria-hidden="true"
+              >
+                <path d="M12 2L14.2 9.8L22 12L14.2 14.2L12 22L9.8 14.2L2 12L9.8 9.8Z" />
+              </svg>
+              <span id="wish-card-title" class="wish-card-kicker">冬夜星邮 · WISH CARD</span>
+            </div>
+            <div class="wish-card-top-right">
+              <span id="wish-card-index" class="wish-card-index">No. 01 / 01</span>
+              <button id="btn-card-close" class="wish-card-close" type="button" aria-label="关闭贺卡">
+                收起
+              </button>
+            </div>
+          </header>
+
+          <div class="wish-card-divider" aria-hidden="true">
+            <span class="wish-card-rule"></span>
+            <svg viewBox="0 0 16 16" fill="currentColor" class="wish-card-diamond">
+              <path d="M8 1L9.6 6.4L15 8L9.6 9.6L8 15L6.4 9.6L1 8L6.4 6.4Z" />
+            </svg>
+            <span class="wish-card-rule"></span>
+          </div>
+
+          <div class="wish-card-body">
+            <p id="wish-card-text" class="wish-card-text"></p>
+          </div>
+
+          <div class="wish-card-signoff">
+            <svg class="wish-card-seal" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <circle cx="32" cy="32" r="27" stroke="currentColor" stroke-width="1.2" stroke-dasharray="3 2" />
+              <circle cx="32" cy="32" r="21" stroke="currentColor" stroke-width="0.9" />
+              <path d="M32 16L34.4 29.6L48 32L34.4 34.4L32 48L29.6 34.4L16 32L29.6 29.6Z" stroke="currentColor" stroke-width="1" />
+            </svg>
+            <div class="wish-card-meta">
+              <div id="wish-card-author" class="wish-card-author"></div>
+              <time id="wish-card-time" class="wish-card-time"></time>
+            </div>
+          </div>
+
+          <footer class="wish-card-footer">
+            <div class="wish-card-nav">
+              <button id="btn-card-prev" class="card-nav-btn" type="button">上一张</button>
+              <span class="card-nav-sep" aria-hidden="true">/</span>
+              <button id="btn-card-next" class="card-nav-btn" type="button">下一张</button>
+            </div>
+            <button id="btn-card-write" class="card-write-btn" type="button">我也写一张</button>
+          </footer>
+        </div>
+      </article>
+    </div>
 
     <div id="toast" class="toast" aria-live="polite"></div>
 

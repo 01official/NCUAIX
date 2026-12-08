@@ -1,6 +1,7 @@
 import { initializeApp, getApps } from 'firebase/app';
 import {
   getFirestore,
+  initializeFirestore,
   collection,
   addDoc,
   query,
@@ -12,7 +13,7 @@ import {
 
 const LOCAL_WISHES_KEY = 'ncuaix_local_wishes_v1';
 const MAX_WISHES = 40;
-const CONNECT_TIMEOUT_MS = 6000;
+const CONNECT_TIMEOUT_MS = 10000;
 const SUBMIT_COOLDOWN_MS = 4000;
 
 function readFirebaseConfig() {
@@ -55,16 +56,33 @@ function saveLocalWishes(list) {
 }
 
 /**
- * Create a Firestore-backed Wish Wall service with a 6s connection timeout
+ * Map Firestore error codes to human-readable status labels without leaking config.
+ */
+function describeFirestoreError(error, fallbackText) {
+  const code = error?.code || '';
+  if (code === 'permission-denied') {
+    return '云端权限受限 · 请检查 Firestore 规则';
+  }
+  if (code === 'not-found' || code === 'failed-precondition') {
+    return '未检测到 Firestore 数据库';
+  }
+  return fallbackText;
+}
+
+/**
+ * Create a Firestore-backed Wish Wall service with a 10s connection timeout,
+ * long-polling fallback for restricted networks, remote wish callbacks,
  * and seamless localStorage fallback when offline or unconfigured.
  */
-export function createWishService({ onWishesChange, onStatusChange }) {
+export function createWishService({ onWishesChange, onStatusChange, onNewRemoteWish }) {
   const config = readFirebaseConfig();
   let db = null;
   let unsubscribe = null;
   let connectTimer = null;
   let isCloudOnline = false;
   let lastSubmitAt = 0;
+  let hasReceivedInitialSnapshot = false;
+  const seenIds = new Set();
 
   function emitLocalWishes(statusText) {
     onStatusChange?.({ online: false, text: statusText });
@@ -76,7 +94,11 @@ export function createWishService({ onWishesChange, onStatusChange }) {
   } else {
     try {
       const app = getApps().length > 0 ? getApps()[0] : initializeApp(config);
-      db = getFirestore(app);
+      try {
+        db = initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
+      } catch {
+        db = getFirestore(app);
+      }
       onStatusChange?.({ online: false, text: '正在连接云端愿望墙…' });
 
       connectTimer = window.setTimeout(() => {
@@ -113,19 +135,34 @@ export function createWishService({ onWishesChange, onStatusChange }) {
               createdAtMs,
             };
           });
+
+          if (!hasReceivedInitialSnapshot) {
+            hasReceivedInitialSnapshot = true;
+            list.forEach((item) => seenIds.add(item.id));
+          } else {
+            for (const item of list) {
+              if (!seenIds.has(item.id)) {
+                seenIds.add(item.id);
+                onNewRemoteWish?.(item);
+              }
+            }
+          }
+
           onWishesChange?.(list);
         },
-        () => {
+        (error) => {
+          console.warn('[WishWall]', error?.code || 'unknown', error?.message || error);
           if (connectTimer !== null) {
             clearTimeout(connectTimer);
             connectTimer = null;
           }
           isCloudOnline = false;
-          emitLocalWishes('云端暂未连接 · 仅本机保存');
+          emitLocalWishes(describeFirestoreError(error, '云端暂未连接 · 仅本机保存'));
         }
       );
-    } catch {
-      emitLocalWishes('云端暂未连接 · 仅本机保存');
+    } catch (error) {
+      console.warn('[WishWall]', error?.code || 'unknown', error?.message || error);
+      emitLocalWishes(describeFirestoreError(error, '云端暂未连接 · 仅本机保存'));
     }
   }
 
@@ -139,7 +176,7 @@ export function createWishService({ onWishesChange, onStatusChange }) {
     const updated = [nextItem, ...loadLocalWishes()].slice(0, MAX_WISHES);
     saveLocalWishes(updated);
     onWishesChange?.(updated);
-    return { ok: true, mode: 'local' };
+    return { ok: true, mode: 'local', wish: nextItem };
   }
 
   async function submitWish({ text, author }) {
@@ -172,11 +209,22 @@ export function createWishService({ onWishesChange, onStatusChange }) {
       const timeoutPromise = new Promise((_, reject) => {
         window.setTimeout(() => reject(new Error('timeout')), CONNECT_TIMEOUT_MS);
       });
-      await Promise.race([writePromise, timeoutPromise]);
-      return { ok: true, mode: 'cloud' };
-    } catch {
+      const docRef = await Promise.race([writePromise, timeoutPromise]);
+      seenIds.add(docRef.id);
+      const wishItem = {
+        id: docRef.id,
+        text: cleanText,
+        author: cleanAuthor || '匿名旅人',
+        createdAtMs: Date.now(),
+      };
+      return { ok: true, mode: 'cloud', wish: wishItem };
+    } catch (error) {
+      console.warn('[WishWall]', error?.code || 'unknown', error?.message || error);
       isCloudOnline = false;
-      onStatusChange?.({ online: false, text: '云端暂未连接 · 已转存本机' });
+      onStatusChange?.({
+        online: false,
+        text: describeFirestoreError(error, '云端暂未连接 · 已转存本机'),
+      });
       return addLocalWish(cleanText, cleanAuthor);
     }
   }

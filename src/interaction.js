@@ -27,6 +27,8 @@ export function setupOrnamentInteraction({
   onCountChange,
   onNotify,
   onPlace,
+  onCheckCustomHover,
+  onCustomTap,
 }) {
   const domElement = renderer.domElement;
   const raycaster = new THREE.Raycaster();
@@ -144,8 +146,18 @@ export function setupOrnamentInteraction({
     if (isPointerDown && hasMovedBeyondThreshold) {
       hideHover();
       clearRemoveHover();
+      domElement.classList.remove('is-hovering-wish');
+      onCheckCustomHover?.(null);
       return;
     }
+
+    if (onCheckCustomHover?.(event)) {
+      hideHover();
+      clearRemoveHover();
+      domElement.classList.add('is-hovering-wish');
+      return;
+    }
+    domElement.classList.remove('is-hovering-wish');
 
     if (removeMode) {
       hideHover();
@@ -266,6 +278,11 @@ export function setupOrnamentInteraction({
       const isRightClick = event.pointerType === 'mouse' && downButton === 2;
       const isPrimary = downButton === 0 || event.pointerType !== 'mouse';
 
+      if (isPrimary && onCustomTap?.(event)) {
+        hasMovedBeyondThreshold = false;
+        return;
+      }
+
       if (isRightClick || (removeMode && isPrimary)) {
         const targetRecord = raycastOrnaments(event);
         if (targetRecord) {
@@ -312,6 +329,8 @@ export function setupOrnamentInteraction({
     }
     hideHover();
     clearRemoveHover();
+    domElement.classList.remove('is-hovering-wish');
+    onCheckCustomHover?.(null);
   }
 
   function onPointerLeave() {
@@ -319,6 +338,8 @@ export function setupOrnamentInteraction({
     hasMovedBeyondThreshold = false;
     hideHover();
     clearRemoveHover();
+    domElement.classList.remove('is-hovering-wish');
+    onCheckCustomHover?.(null);
   }
 
   function onContextMenu(event) {
