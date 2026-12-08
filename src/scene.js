@@ -5,6 +5,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { createNightSky } from './sky.js';
+import { createAuroraSystem } from './aurora.js';
 
 function isCoarseOrNarrowViewport(width = window.innerWidth) {
   return window.matchMedia?.('(pointer: coarse)').matches || width <= 768;
@@ -121,12 +122,17 @@ export function createScene(container) {
   const nightSky = createNightSky(renderer.getPixelRatio());
   scene.add(nightSky.skyGroup);
 
+  // Polar Aurora Borealis arching across upper night sky
+  const aurora = createAuroraSystem({ isMobile: isMobileViewport });
+  scene.add(aurora.auroraGroup);
+
   function syncEnvironmentToDarkness() {
     const darkness = nightSky.getDarkness();
     const horizon = nightSky.getHorizonColor();
     scene.background.copy(horizon);
     scene.fog.color.copy(horizon);
     hemiLight.intensity = THREE.MathUtils.lerp(0.78, 0.42, darkness);
+    aurora.setDarkness(darkness);
   }
 
   syncEnvironmentToDarkness();
@@ -201,8 +207,25 @@ export function createScene(container) {
     nightSky.triggerWishStar(wishDirTmp);
   }
 
+  function setAuroraEnabled(enabled) {
+    return aurora.setEnabled(enabled);
+  }
+
+  function isAuroraEnabled() {
+    return aurora.isEnabled();
+  }
+
+  function setAuroraIntensity(value01) {
+    return aurora.setIntensity(value01);
+  }
+
+  function getAuroraIntensity() {
+    return aurora.getIntensity();
+  }
+
   function updateScene(dt, elapsed) {
     nightSky.update(dt, elapsed);
+    aurora.update(dt, elapsed);
   }
 
   function renderFrame() {
@@ -237,6 +260,7 @@ export function createScene(container) {
 
   function dispose() {
     window.removeEventListener('resize', onResize);
+    aurora.dispose();
     nightSky.dispose();
     composer.dispose();
     controls.dispose();
@@ -257,6 +281,10 @@ export function createScene(container) {
     getSkyLocation,
     setConstellationsVisible,
     areConstellationsVisible,
+    setAuroraEnabled,
+    isAuroraEnabled,
+    setAuroraIntensity,
+    getAuroraIntensity,
     triggerWishStar,
     updateScene,
     renderFrame,

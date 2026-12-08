@@ -9,6 +9,11 @@
     <meta name="theme-color" content="#050811" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <title>冬夜圣诞树 · Winter Pine</title>
+    <link rel="preconnect" href="https://fonts.loli.net" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.loli.net/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500;1,600&family=Great+Vibes&family=Long+Cang&family=Ma+Shan+Zheng&family=ZCOOL+XiaoWei&display=swap"
+    />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
@@ -16,7 +21,10 @@
 
     <header class="chrome-top">
       <div class="chrome-brand">
-        <h1>冬夜圣诞树</h1>
+        <div class="brand-title-row">
+          <h1>冬夜圣诞树</h1>
+          <span class="brand-script" aria-hidden="true">Winter Pine</span>
+        </div>
         <button
           id="sky-location-info"
           class="brand-meta"
@@ -108,6 +116,27 @@
               <span>真实星座连线</span>
               <span class="toggle-state">开</span>
             </button>
+            <button id="btn-aurora" class="toggle-row is-on" type="button">
+              <span>极光天幕</span>
+              <span class="toggle-state">开</span>
+            </button>
+          </div>
+          <div class="drawer-label-row">
+            <span class="drawer-sublabel">极光绚度</span>
+            <strong id="aurora-intensity-val" class="drawer-value">75%</strong>
+          </div>
+          <input
+            id="aurora-intensity-slider"
+            class="hairline-slider"
+            type="range"
+            min="0"
+            max="100"
+            value="75"
+            aria-label="极光绚度"
+          />
+          <div class="slider-ends" aria-hidden="true">
+            <span>微</span>
+            <span>绚</span>
           </div>
         </section>
 
@@ -293,63 +322,86 @@
       aria-hidden="true"
     >
       <div class="wish-card-backdrop" aria-hidden="true"></div>
-      <article class="wish-card">
-        <div class="wish-card-inner">
-          <header class="wish-card-top">
-            <div class="wish-card-brand">
+      <article class="wish-card postcard-mat" data-theme="crimson-tree">
+        <div class="postcard-art-frame">
+          <img
+            id="wish-card-art"
+            class="postcard-art-img"
+            src="./cards/card-1.jpg"
+            alt="冬夜圣诞插画"
+          />
+          <span id="wish-card-title" class="postcard-art-heading">Christmas Post</span>
+        </div>
+
+        <div class="postcard-sheet-wrap">
+          <div class="postcard-sheet">
+            <div class="postcard-left">
+              <div class="postcard-left-top">
+                <div class="postcard-label">POSTCARD</div>
+                <div class="postcode-boxes" aria-hidden="true">
+                  <span></span><span></span><span></span><span></span><span></span><span></span>
+                </div>
+              </div>
               <svg
-                class="wish-card-crest"
-                viewBox="0 0 24 24"
+                class="postcard-vignette"
+                viewBox="0 0 88 52"
                 fill="none"
                 stroke="currentColor"
-                stroke-width="1.35"
+                stroke-width="1.1"
                 aria-hidden="true"
               >
-                <path d="M12 2L14.2 9.8L22 12L14.2 14.2L12 22L9.8 14.2L2 12L9.8 9.8Z" />
+                <path d="M44 6L46.4 13.4L54 15.8L46.4 18.2L44 25.6L41.6 18.2L34 15.8L41.6 13.4Z" />
+                <path d="M18 39C26 31 35 28 44 32C53 28 62 31 70 39" />
+                <path d="M31 44L44 26L57 44H31Z" />
               </svg>
-              <span id="wish-card-title" class="wish-card-kicker">冬夜星邮 · WISH CARD</span>
+              <div class="postcard-sign-meta">
+                <div class="postcard-from">
+                  <span class="postcard-from-label">From:</span>
+                  <span id="wish-card-author" class="wish-card-author"></span>
+                </div>
+                <time id="wish-card-time" class="wish-card-time"></time>
+              </div>
             </div>
-            <div class="wish-card-top-right">
-              <span id="wish-card-index" class="wish-card-index">No. 01 / 01</span>
-              <button id="btn-card-close" class="wish-card-close" type="button" aria-label="关闭贺卡">
-                收起
-              </button>
-            </div>
-          </header>
 
-          <div class="wish-card-divider" aria-hidden="true">
-            <span class="wish-card-rule"></span>
-            <svg viewBox="0 0 16 16" fill="currentColor" class="wish-card-diamond">
-              <path d="M8 1L9.6 6.4L15 8L9.6 9.6L8 15L6.4 9.6L1 8L6.4 6.4Z" />
-            </svg>
-            <span class="wish-card-rule"></span>
+            <div class="postcard-right">
+              <div class="postcard-stamps" aria-hidden="true">
+                <svg class="postcard-cancel" viewBox="0 0 84 44" fill="none">
+                  <circle cx="22" cy="22" r="15" stroke="currentColor" stroke-width="0.9" stroke-dasharray="2 1.5" />
+                  <circle cx="22" cy="22" r="10" stroke="currentColor" stroke-width="0.7" />
+                  <path d="M35 12C45 9 52 15 62 12C70 10 76 13 82 12" stroke="currentColor" stroke-width="0.9" />
+                  <path d="M35 20C45 17 52 23 62 20C70 18 76 21 82 20" stroke="currentColor" stroke-width="0.9" />
+                  <path d="M35 28C45 25 52 31 62 28C70 26 76 29 82 28" stroke="currentColor" stroke-width="0.9" />
+                </svg>
+                <div class="postage-stamp">
+                  <svg viewBox="0 0 36 42" fill="none" stroke="currentColor" stroke-width="1.2">
+                    <rect x="2" y="2" width="32" height="38" stroke-opacity="0.45" />
+                    <path d="M18 9L20.5 16L28 18.5L20.5 21L18 28L15.5 21L8 18.5L15.5 16Z" />
+                    <path d="M11 33H25" stroke-opacity="0.7" />
+                  </svg>
+                </div>
+              </div>
+
+              <div class="postcard-message-area">
+                <p id="wish-card-text" class="wish-card-text"></p>
+              </div>
+            </div>
           </div>
-
-          <div class="wish-card-body">
-            <p id="wish-card-text" class="wish-card-text"></p>
-          </div>
-
-          <div class="wish-card-signoff">
-            <svg class="wish-card-seal" viewBox="0 0 64 64" fill="none" aria-hidden="true">
-              <circle cx="32" cy="32" r="27" stroke="currentColor" stroke-width="1.2" stroke-dasharray="3 2" />
-              <circle cx="32" cy="32" r="21" stroke="currentColor" stroke-width="0.9" />
-              <path d="M32 16L34.4 29.6L48 32L34.4 34.4L32 48L29.6 34.4L16 32L29.6 29.6Z" stroke="currentColor" stroke-width="1" />
-            </svg>
-            <div class="wish-card-meta">
-              <div id="wish-card-author" class="wish-card-author"></div>
-              <time id="wish-card-time" class="wish-card-time"></time>
-            </div>
-          </div>
-
-          <footer class="wish-card-footer">
-            <div class="wish-card-nav">
-              <button id="btn-card-prev" class="card-nav-btn" type="button">上一张</button>
-              <span class="card-nav-sep" aria-hidden="true">/</span>
-              <button id="btn-card-next" class="card-nav-btn" type="button">下一张</button>
-            </div>
-            <button id="btn-card-write" class="card-write-btn" type="button">我也写一张</button>
-          </footer>
         </div>
+
+        <footer class="postcard-controls">
+          <div class="wish-card-nav">
+            <span id="wish-card-index" class="wish-card-index">No. 01 / 01</span>
+            <button id="btn-card-prev" class="card-nav-btn" type="button">上一张</button>
+            <span class="card-nav-sep" aria-hidden="true">/</span>
+            <button id="btn-card-next" class="card-nav-btn" type="button">下一张</button>
+          </div>
+          <div class="wish-card-actions">
+            <button id="btn-card-write" class="card-write-btn" type="button">我也写一张</button>
+            <button id="btn-card-close" class="wish-card-close" type="button" aria-label="关闭贺卡">
+              收起
+            </button>
+          </div>
+        </footer>
       </article>
     </div>
 

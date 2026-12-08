@@ -14,6 +14,14 @@ import { setupOrnamentInteraction } from './interaction.js';
 
 const DARKNESS_STORAGE_KEY = 'ncuaix_sky_darkness_v1';
 const WISH_METEOR_PREFS_KEY = 'ncuaix_wish_meteor_prefs_v1';
+const AURORA_PREFS_KEY = 'ncuaix_aurora_prefs_v1';
+
+const POSTCARD_THEMES = [
+  { id: 'crimson-tree', art: './cards/card-1.jpg', alt: '胡桃夹子与圣诞树冬夜插画' },
+  { id: 'snowy-post', art: './cards/card-2.jpg', alt: '雪夜红砖邮局小屋插画' },
+  { id: 'winter-window', art: './cards/card-3.jpg', alt: '霜蓝冬夜暖灯橱窗插画' },
+  { id: 'polar-bear', art: './cards/card-4.jpg', alt: '雪夜北极熊与圣诞松插画' },
+];
 
 const appContainer = document.getElementById('app');
 const pickerEl = document.getElementById('ornament-picker');
@@ -43,6 +51,8 @@ const wishDrawerTuneBtn = document.getElementById('btn-wish-drawer-tune');
 
 const wishHoverTag = document.getElementById('wish-hover-tag');
 const wishCardModal = document.getElementById('wish-card-modal');
+const postcardMatEl = wishCardModal?.querySelector('.postcard-mat');
+const wishCardArtEl = document.getElementById('wish-card-art');
 const wishCardBackdrop = wishCardModal?.querySelector('.wish-card-backdrop');
 const wishCardCloseBtn = document.getElementById('btn-card-close');
 const wishCardIndexEl = document.getElementById('wish-card-index');
@@ -77,6 +87,9 @@ const lightModeButtons = Array.from(document.querySelectorAll('#light-mode-group
 const snowBtn = document.getElementById('btn-snow');
 const autoRotateBtn = document.getElementById('btn-autorotate');
 const constellationsBtn = document.getElementById('btn-constellations');
+const auroraBtn = document.getElementById('btn-aurora');
+const auroraIntensitySlider = document.getElementById('aurora-intensity-slider');
+const auroraIntensityVal = document.getElementById('aurora-intensity-val');
 
 const skyDarknessSlider = document.getElementById('sky-darkness-slider');
 const skyDarknessVal = document.getElementById('sky-darkness-val');
@@ -117,6 +130,10 @@ const {
   getSkyLocation,
   setConstellationsVisible,
   areConstellationsVisible,
+  setAuroraEnabled,
+  isAuroraEnabled,
+  setAuroraIntensity,
+  getAuroraIntensity,
   triggerWishStar,
   updateScene,
   renderFrame,
@@ -181,8 +198,9 @@ const interaction = setupOrnamentInteraction({
       return false;
     }
     if (wishHoverTag) {
-      const author = hit.wish.author || '匿名旅人';
-      wishHoverTag.textContent = `轻点拆阅 · ${author}`;
+      wishHoverTag.textContent = hit.wish
+        ? `轻点拆阅 · ${hit.wish.author || '匿名旅人'}`
+        : '轻点写下第一张冬夜贺卡';
       wishHoverTag.style.left = `${hit.screenX}px`;
       wishHoverTag.style.top = `${hit.screenY}px`;
       wishHoverTag.classList.add('is-visible');
@@ -194,6 +212,12 @@ const interaction = setupOrnamentInteraction({
     const isTouch = event.pointerType === 'touch';
     const hitWish = wishMeteors.handleTap(event.clientX, event.clientY, isTouch);
     if (!hitWish) return false;
+    if (hitWish.__empty) {
+      showToast('夜空尚无祝福，来写下第一张冬夜贺卡吧');
+      openDrawer('wish');
+      window.setTimeout(() => wishTextInput?.focus(), 220);
+      return true;
+    }
     openWishCard(hitWish);
     return true;
   },
@@ -405,6 +429,15 @@ function padTwo(num) {
   return String(num).padStart(2, '0');
 }
 
+function hashThemeIndex(seedText) {
+  let h = 0;
+  const s = String(seedText || '');
+  for (let i = 0; i < s.length; i++) {
+    h = (h * 31 + s.charCodeAt(i)) | 0;
+  }
+  return Math.abs(h) % POSTCARD_THEMES.length;
+}
+
 function openWishCard(wishOrIndex) {
   if (!wishCardModal) return;
 
@@ -428,11 +461,20 @@ function openWishCard(wishOrIndex) {
   hideWishHoverTag();
   wishMeteors.clearHover();
 
+  const theme = POSTCARD_THEMES[hashThemeIndex(wish.id || wish.text)];
+  if (postcardMatEl) {
+    postcardMatEl.dataset.theme = theme.id;
+  }
+  if (wishCardArtEl) {
+    wishCardArtEl.src = theme.art;
+    wishCardArtEl.alt = theme.alt;
+  }
+
   if (wishCardTextEl) {
     wishCardTextEl.textContent = wish.text;
   }
   if (wishCardAuthorEl) {
-    wishCardAuthorEl.textContent = `—— ${wish.author || '匿名旅人'}`;
+    wishCardAuthorEl.textContent = wish.author || '匿名旅人';
   }
   if (wishCardTimeEl) {
     wishCardTimeEl.textContent = formatCardDate(wish.createdAtMs);
@@ -758,6 +800,66 @@ constellationsBtn.addEventListener('click', () => {
   setConstellationsVisible(next);
   syncSkyPanelUI();
   showToast(next ? '已显示真实星座连线与方位标' : '已隐藏星座连线');
+});
+
+// ============================================================================
+// Polar Aurora Controls
+// ============================================================================
+function loadAuroraPrefs() {
+  const defaults = { enabled: true, intensity: 0.75 };
+  try {
+    const raw = localStorage.getItem(AURORA_PREFS_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw);
+    return {
+      enabled: typeof parsed.enabled === 'boolean' ? parsed.enabled : defaults.enabled,
+      intensity: Number.isFinite(parsed.intensity)
+        ? Math.max(0, Math.min(1, parsed.intensity))
+        : defaults.intensity,
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+function saveAuroraPrefs() {
+  try {
+    localStorage.setItem(
+      AURORA_PREFS_KEY,
+      JSON.stringify({
+        enabled: isAuroraEnabled(),
+        intensity: getAuroraIntensity(),
+      })
+    );
+  } catch {
+    // Ignore storage restrictions
+  }
+}
+
+function syncAuroraUI() {
+  syncToggleRow(auroraBtn, isAuroraEnabled());
+  const pct = Math.round(getAuroraIntensity() * 100);
+  if (auroraIntensitySlider) auroraIntensitySlider.value = String(pct);
+  if (auroraIntensityVal) auroraIntensityVal.textContent = `${pct}%`;
+}
+
+const initialAuroraPrefs = loadAuroraPrefs();
+setAuroraEnabled(initialAuroraPrefs.enabled);
+setAuroraIntensity(initialAuroraPrefs.intensity);
+syncAuroraUI();
+
+auroraBtn?.addEventListener('click', () => {
+  const next = setAuroraEnabled(!isAuroraEnabled());
+  saveAuroraPrefs();
+  syncAuroraUI();
+  showToast(next ? '已开启极光天幕' : '已收起极光天幕');
+});
+
+auroraIntensitySlider?.addEventListener('input', () => {
+  const val01 = Number(auroraIntensitySlider.value) / 100;
+  setAuroraIntensity(val01);
+  if (auroraIntensityVal) auroraIntensityVal.textContent = `${auroraIntensitySlider.value}%`;
+  saveAuroraPrefs();
 });
 
 function syncRemoveModeUI() {
