@@ -6,6 +6,7 @@ import { createSnowSystem } from './snow.js';
 import { createMusicBox } from './audio.js';
 import { createWishService } from './wishes.js';
 import { createWishMeteorSystem } from './wishMeteors.js';
+import { createGreetingCard } from './greetingCard.js';
 import { CITY_PRESETS, formatCoordLabel } from './starCatalog.js';
 import { encodeTreeShareUrl, decodeTreeShareHash } from './share.js';
 import { ORNAMENT_CATALOG, getOrnamentConfig } from './ornaments.js';
@@ -15,13 +16,6 @@ import { setupOrnamentInteraction } from './interaction.js';
 const DARKNESS_STORAGE_KEY = 'ncuaix_sky_darkness_v1';
 const WISH_METEOR_PREFS_KEY = 'ncuaix_wish_meteor_prefs_v1';
 const AURORA_PREFS_KEY = 'ncuaix_aurora_prefs_v1';
-
-const POSTCARD_THEMES = [
-  { id: 'crimson-tree', art: './cards/card-1.jpg', alt: '胡桃夹子与圣诞树冬夜插画' },
-  { id: 'snowy-post', art: './cards/card-2.jpg', alt: '雪夜红砖邮局小屋插画' },
-  { id: 'winter-window', art: './cards/card-3.jpg', alt: '霜蓝冬夜暖灯橱窗插画' },
-  { id: 'polar-bear', art: './cards/card-4.jpg', alt: '雪夜北极熊与圣诞松插画' },
-];
 
 const appContainer = document.getElementById('app');
 const pickerEl = document.getElementById('ornament-picker');
@@ -51,17 +45,6 @@ const wishDrawerTuneBtn = document.getElementById('btn-wish-drawer-tune');
 
 const wishHoverTag = document.getElementById('wish-hover-tag');
 const wishCardModal = document.getElementById('wish-card-modal');
-const postcardMatEl = wishCardModal?.querySelector('.postcard-mat');
-const wishCardArtEl = document.getElementById('wish-card-art');
-const wishCardBackdrop = wishCardModal?.querySelector('.wish-card-backdrop');
-const wishCardCloseBtn = document.getElementById('btn-card-close');
-const wishCardIndexEl = document.getElementById('wish-card-index');
-const wishCardTextEl = document.getElementById('wish-card-text');
-const wishCardAuthorEl = document.getElementById('wish-card-author');
-const wishCardTimeEl = document.getElementById('wish-card-time');
-const wishCardPrevBtn = document.getElementById('btn-card-prev');
-const wishCardNextBtn = document.getElementById('btn-card-next');
-const wishCardWriteBtn = document.getElementById('btn-card-write');
 
 const wishMeteorsBtn = document.getElementById('btn-wish-meteors');
 const wishDensitySlider = document.getElementById('wish-density-slider');
@@ -160,15 +143,29 @@ scene.add(wishMeteors.group);
 const sharedData = decodeTreeShareHash(window.location.hash);
 
 let currentWishes = [];
-let activeCardIndex = -1;
-
-function isCardOpen() {
-  return Boolean(wishCardModal?.classList.contains('is-open'));
-}
 
 function hideWishHoverTag() {
   wishHoverTag?.classList.remove('is-visible');
 }
+
+const greetingCard = createGreetingCard({
+  modalEl: wishCardModal,
+  onOpenChange: (open) => {
+    controls.enabled = !open;
+    if (open) {
+      openDrawer(null);
+      hideWishHoverTag();
+      wishMeteors.clearHover();
+    }
+  },
+  onRequestWrite: () => {
+    openDrawer('wish');
+    window.setTimeout(() => {
+      wishTextInput?.focus();
+    }, 240);
+  },
+  onChime: () => musicBox.playCardChime(),
+});
 
 function updateCountUI(count) {
   countEl.textContent = String(count);
@@ -187,7 +184,7 @@ const interaction = setupOrnamentInteraction({
   onNotify: showToast,
   onPlace: () => musicBox.playPlaceChime(),
   onCheckCustomHover: (event) => {
-    if (!event || isCardOpen()) {
+    if (!event || greetingCard.isOpen()) {
       wishMeteors.clearHover();
       hideWishHoverTag();
       return false;
@@ -208,7 +205,7 @@ const interaction = setupOrnamentInteraction({
     return true;
   },
   onCustomTap: (event) => {
-    if (isCardOpen()) return true;
+    if (greetingCard.isOpen()) return true;
     const isTouch = event.pointerType === 'touch';
     const hitWish = wishMeteors.handleTap(event.clientX, event.clientY, isTouch);
     if (!hitWish) return false;
@@ -218,7 +215,7 @@ const interaction = setupOrnamentInteraction({
       window.setTimeout(() => wishTextInput?.focus(), 220);
       return true;
     }
-    openWishCard(hitWish);
+    greetingCard.open(hitWish);
     return true;
   },
 });
@@ -408,7 +405,7 @@ renderer.domElement.addEventListener('pointerdown', () => {
 });
 
 // ============================================================================
-// Wish Wall & Greeting Card Modal
+// Wish Wall List & Cloud Sync
 // ============================================================================
 function formatWishTime(ms) {
   const diff = Math.max(0, Date.now() - ms);
@@ -418,115 +415,6 @@ function formatWishTime(ms) {
   const pad = (n) => String(n).padStart(2, '0');
   return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
-
-function formatCardDate(ms) {
-  const d = new Date(ms || Date.now());
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-function padTwo(num) {
-  return String(num).padStart(2, '0');
-}
-
-function hashThemeIndex(seedText) {
-  let h = 0;
-  const s = String(seedText || '');
-  for (let i = 0; i < s.length; i++) {
-    h = (h * 31 + s.charCodeAt(i)) | 0;
-  }
-  return Math.abs(h) % POSTCARD_THEMES.length;
-}
-
-function openWishCard(wishOrIndex) {
-  if (!wishCardModal) return;
-
-  let wish = null;
-  let index = -1;
-
-  if (typeof wishOrIndex === 'number') {
-    index = wishOrIndex;
-    wish = currentWishes[index] || null;
-  } else if (wishOrIndex && typeof wishOrIndex === 'object') {
-    wish = wishOrIndex;
-    index = currentWishes.findIndex(
-      (item) => item.id === wish.id || (item.text === wish.text && item.createdAtMs === wish.createdAtMs)
-    );
-  }
-
-  if (!wish) return;
-
-  activeCardIndex = index;
-  openDrawer(null);
-  hideWishHoverTag();
-  wishMeteors.clearHover();
-
-  const theme = POSTCARD_THEMES[hashThemeIndex(wish.id || wish.text)];
-  if (postcardMatEl) {
-    postcardMatEl.dataset.theme = theme.id;
-  }
-  if (wishCardArtEl) {
-    wishCardArtEl.src = theme.art;
-    wishCardArtEl.alt = theme.alt;
-  }
-
-  if (wishCardTextEl) {
-    wishCardTextEl.textContent = wish.text;
-  }
-  if (wishCardAuthorEl) {
-    wishCardAuthorEl.textContent = wish.author || '匿名旅人';
-  }
-  if (wishCardTimeEl) {
-    wishCardTimeEl.textContent = formatCardDate(wish.createdAtMs);
-  }
-
-  const total = Math.max(1, currentWishes.length);
-  const displayIdx = index >= 0 ? index + 1 : 1;
-  if (wishCardIndexEl) {
-    wishCardIndexEl.textContent = `No. ${padTwo(displayIdx)} / ${padTwo(total)}`;
-  }
-
-  if (wishCardPrevBtn) {
-    wishCardPrevBtn.disabled = total <= 1 || index <= 0;
-  }
-  if (wishCardNextBtn) {
-    wishCardNextBtn.disabled = total <= 1 || index < 0 || index >= currentWishes.length - 1;
-  }
-
-  wishCardModal.classList.add('is-open');
-  wishCardModal.setAttribute('aria-hidden', 'false');
-  musicBox.playCardChime();
-}
-
-function closeWishCard() {
-  if (!wishCardModal) return;
-  wishCardModal.classList.remove('is-open');
-  wishCardModal.setAttribute('aria-hidden', 'true');
-  activeCardIndex = -1;
-}
-
-wishCardBackdrop?.addEventListener('click', closeWishCard);
-wishCardCloseBtn?.addEventListener('click', closeWishCard);
-
-wishCardPrevBtn?.addEventListener('click', () => {
-  if (activeCardIndex > 0) {
-    openWishCard(activeCardIndex - 1);
-  }
-});
-
-wishCardNextBtn?.addEventListener('click', () => {
-  if (activeCardIndex >= 0 && activeCardIndex < currentWishes.length - 1) {
-    openWishCard(activeCardIndex + 1);
-  }
-});
-
-wishCardWriteBtn?.addEventListener('click', () => {
-  closeWishCard();
-  openDrawer('wish');
-  window.setTimeout(() => {
-    wishTextInput?.focus();
-  }, 240);
-});
 
 function renderWishList(wishes) {
   if (!wishListEl) return;
@@ -562,11 +450,11 @@ function renderWishList(wishes) {
 
     metaEl.append(authorSpan, timeSpan);
     row.append(textEl, metaEl);
-    row.addEventListener('click', () => openWishCard(item));
+    row.addEventListener('click', () => greetingCard.open(item));
     row.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
-        openWishCard(item);
+        greetingCard.open(item);
       }
     });
     wishListEl.appendChild(row);
@@ -584,6 +472,7 @@ const wishService = createWishService({
     currentWishes = Array.isArray(wishes) ? wishes : [];
     renderWishList(currentWishes);
     wishMeteors.setWishes(currentWishes);
+    greetingCard.setWishes(currentWishes);
   },
   onNewRemoteWish: (wish) => {
     wishMeteors.spawnHeroWish(wish);
@@ -1002,7 +891,7 @@ function toggleCleanMode(forceHidden) {
       : !document.body.classList.contains('ui-hidden');
   if (next) {
     setDrawerOpen(false);
-    closeWishCard();
+    greetingCard.close();
     hideWishHoverTag();
   }
   document.body.classList.toggle('ui-hidden', next);
@@ -1041,19 +930,24 @@ window.addEventListener('keydown', (event) => {
     event.preventDefault();
     interaction.undo();
   } else if (event.key === 'Escape') {
-    if (isCardOpen()) {
-      closeWishCard();
+    if (greetingCard.isOpen()) {
+      greetingCard.close();
     } else if (activeDrawerName !== null) {
       openDrawer(null);
     }
-  } else if (isCardOpen() && event.key === 'ArrowLeft') {
-    if (activeCardIndex > 0) {
-      openWishCard(activeCardIndex - 1);
-    }
-  } else if (isCardOpen() && event.key === 'ArrowRight') {
-    if (activeCardIndex >= 0 && activeCardIndex < currentWishes.length - 1) {
-      openWishCard(activeCardIndex + 1);
-    }
+  } else if (greetingCard.isOpen() && event.key === 'ArrowLeft') {
+    greetingCard.step(-1);
+  } else if (greetingCard.isOpen() && event.key === 'ArrowRight') {
+    greetingCard.step(1);
+  } else if (
+    greetingCard.isOpen() &&
+    (event.key === ' ' || event.key === 'Enter') &&
+    document.activeElement?.tagName !== 'BUTTON' &&
+    document.activeElement?.tagName !== 'INPUT' &&
+    document.activeElement?.tagName !== 'TEXTAREA'
+  ) {
+    event.preventDefault();
+    greetingCard.toggleFold();
   } else if (
     !event.ctrlKey &&
     !event.metaKey &&
