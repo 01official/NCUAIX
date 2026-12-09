@@ -1,4 +1,5 @@
 import { createScene as createCard3DScene } from './card3d/scene.js';
+import { getEditionById, getNextEditionId, resolveEditionForWish } from './card3d/editions.js';
 
 const ORBIT_PER_PX = { yaw: 0.0065, pitch: 0.005 };
 const TAP_MAX_MS = 600;
@@ -13,7 +14,8 @@ function padTwo(num) {
   return String(num).padStart(2, '0');
 }
 
-function toCardPayload(wish) {
+function toCardPayload(wish, editionId) {
+  const edition = getEditionById(editionId);
   return {
     title: '冬夜星邮',
     greeting: '致冬夜里的你：',
@@ -22,15 +24,16 @@ function toCardPayload(wish) {
     dateText: formatCardDate(wish.createdAtMs),
     font: 'hand-zh',
     ink: 'black',
+    inkHex: edition.inkHex,
+    editionId: edition.id,
   };
 }
 
 /**
- * Interactive 3D Winter Greeting Card host powered by dongliang1993/3d-card-master:
- * - Lazy-initializes the WebGL paper-cutout card on first open and pauses RAF when closed
- * - Dynamically draws any wish from Supabase/localStorage onto the cotton paper insert sheet
- * - Supports 360-degree inertia drag-orbit, pointer lamp gold-foil glint, hotspot taps,
- *   portrait mobile auto-centering when unfolded, and an accessible flat fallback
+ * Interactive 3D Winter Greeting Card host:
+ * - Supports 7 collectible outer covers (6 vintage Christmas postcards + paper-cut Moonlight)
+ * - Sculpted 3D Wax Seal clasp (tap to unseal) & inside-left miniature medallion
+ * - Full two-page symmetrical framing on mobile & desktop + pinch/wheel zoom
  */
 export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onChime }) {
   if (!modalEl) {
@@ -59,6 +62,7 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
   const indexEl = modalEl.querySelector('#wish-card-index');
   const prevBtn = modalEl.querySelector('#btn-card-prev');
   const nextBtn = modalEl.querySelector('#btn-card-next');
+  const styleBtn = modalEl.querySelector('#btn-card-style');
   const foldBtn = modalEl.querySelector('#btn-card-fold');
   const writeBtn = modalEl.querySelector('#btn-card-write');
   const closeBtn = modalEl.querySelector('#btn-card-close');
@@ -66,13 +70,10 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
   const reducedMotionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
   const coarsePointerQuery = window.matchMedia?.('(pointer: coarse)');
 
-  if (coarsePointerQuery?.matches && hintEl) {
-    hintEl.textContent = '轻点卡片翻开 · 单指拖拽欣赏立体纸雕与烫金';
-  }
-
   let wishes = [];
   let activeIndex = -1;
   let currentWish = null;
+  let selectedEditionId = 'nutcracker';
   let isOpenState = false;
   let isFoldOpen = false;
   let openedAtMs = 0;
@@ -86,12 +87,30 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
     return performance.now() - openedAtMs < 320;
   }
 
+  function syncStyleUI() {
+    if (!styleBtn) return;
+    const edition = getEditionById(selectedEditionId);
+    styleBtn.textContent = `封面 · ${edition.label}`;
+  }
+
   function syncFoldUI() {
     if (foldBtn) {
-      foldBtn.textContent = isFoldOpen ? '合上封面' : '翻开贺卡';
+      foldBtn.textContent = isFoldOpen ? '合上封面' : '拆封翻开';
     }
     if (fallbackEl) {
       fallbackEl.dataset.open = String(isFoldOpen);
+    }
+    if (hintEl) {
+      const isTouch = Boolean(coarsePointerQuery?.matches) || window.innerWidth <= 768;
+      if (isFoldOpen) {
+        hintEl.textContent = isTouch
+          ? '双指捏合可放大细看 · 单指拖拽欣赏立体折页与火漆'
+          : '滚轮可放大细看内页 · 拖拽赏析立体折页与内页火漆';
+      } else {
+        hintEl.textContent = isTouch
+          ? '轻点火漆或卡片拆封 · 单指拖拽赏析立体烫金与火漆质感'
+          : '轻点火漆或卡片拆封 · 拖拽 360° 赏析烫金与立体火漆';
+      }
     }
   }
 
@@ -165,7 +184,7 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
       wish = wishOrIndex;
       index = wishes.findIndex(
         (item) =>
-          item.id === wish.id || (item.text === wish.text && item.createdAtMs === wish.createdAtMs)
+          item.id === wish.id || (item.text === wish.text && item.createdAtMs === wish.createdAtMs),
       );
     }
 
@@ -174,6 +193,7 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
     const wasClosed = !isOpenState;
     activeIndex = index;
     isOpenState = true;
+    selectedEditionId = resolveEditionForWish(wish, index).id;
     const mySeq = ++sceneBuildSeq;
 
     if (wasClosed) {
@@ -182,6 +202,7 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
     }
 
     updateMetadata(wish, index);
+    syncStyleUI();
     syncFoldUI();
 
     if (wasClosed) {
@@ -191,7 +212,7 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
       onChime?.();
     }
 
-    const payload = toCardPayload(wish);
+    const payload = toCardPayload(wish, selectedEditionId);
     const instance = await ensureScene(payload);
     if (!instance || mySeq !== sceneBuildSeq || !isOpenState) return;
 
@@ -216,6 +237,14 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
     }
   }
 
+  function cycleEdition() {
+    if (!isOpenState || !currentWish) return;
+    selectedEditionId = getNextEditionId(selectedEditionId);
+    syncStyleUI();
+    onChime?.();
+    cardScene?.updateCard(toCardPayload(currentWish, selectedEditionId));
+  }
+
   function step(delta) {
     if (!isOpenState || wishes.length <= 1) return;
     const nextIdx = activeIndex + delta;
@@ -238,7 +267,10 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
     onOpenChange?.(false);
   }
 
-  // Interactive 3D pointer/touch orbit, pointer lamp & tap-to-open controls
+  // Interactive 3D orbit, pinch/wheel zoom, pointer lamp & wax-seal tap handling
+  const activePointers = new Map();
+  let pinchState = null;
+  let wasPinching = false;
   let dragState = null;
   let lastX = 0;
   let lastY = 0;
@@ -246,10 +278,32 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
   let vx = 0;
   let vy = 0;
 
+  function twoPointerDistance() {
+    const pts = Array.from(activePointers.values());
+    if (pts.length < 2) return 0;
+    return Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+  }
+
   function onStagePointerDown(event) {
-    if (!isOpenState || !event.isPrimary) return;
+    if (!isOpenState) return;
     if (event.pointerType === 'mouse' && event.button !== 0) return;
 
+    activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    stageEl?.setPointerCapture?.(event.pointerId);
+
+    if (activePointers.size === 2) {
+      dragState = null;
+      wasPinching = true;
+      pinchState = {
+        startDist: Math.max(12, twoPointerDistance()),
+        startZoom: cardScene?.getZoom?.() || 1,
+      };
+      return;
+    }
+
+    if (!event.isPrimary || activePointers.size > 1) return;
+
+    wasPinching = false;
     const base = cardScene?.getOrbit ? cardScene.getOrbit() : { x: 0, y: 0 };
     dragState = {
       pointerType: event.pointerType,
@@ -265,11 +319,22 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
     lastT = dragState.t0;
     vx = 0;
     vy = 0;
-    stageEl?.setPointerCapture?.(event.pointerId);
   }
 
   function onStagePointerMove(event) {
     if (!isOpenState) return;
+    if (activePointers.has(event.pointerId)) {
+      activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    }
+
+    if (pinchState && activePointers.size >= 2) {
+      const dist = twoPointerDistance();
+      if (dist > 0) {
+        cardScene?.setZoom?.(pinchState.startZoom * (dist / pinchState.startDist));
+      }
+      return;
+    }
+
     const now = performance.now();
     const dt = Math.max(0.004, (now - lastT) / 1000);
     const dxStep = event.clientX - lastX;
@@ -283,7 +348,7 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
     if (dragState) {
       dragState.moved = Math.max(
         dragState.moved,
-        Math.hypot(event.clientX - dragState.x0, event.clientY - dragState.y0)
+        Math.hypot(event.clientX - dragState.x0, event.clientY - dragState.y0),
       );
       const tapPx = dragState.pointerType === 'touch' ? 9 : 7;
       if (!reducedMotionQuery?.matches && dragState.moved >= tapPx) {
@@ -292,7 +357,7 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
         cardScene?.setOrbit(
           dragState.baseX + dy * ORBIT_PER_PX.pitch,
           dragState.baseY + dx * ORBIT_PER_PX.yaw,
-          true
+          true,
         );
       }
       if (!reducedMotionQuery?.matches && !isFoldOpen) {
@@ -306,6 +371,16 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
   }
 
   function onStagePointerUp(event) {
+    activePointers.delete(event.pointerId);
+    if (activePointers.size < 2) {
+      pinchState = null;
+    }
+    if (activePointers.size === 0 && wasPinching) {
+      wasPinching = false;
+      dragState = null;
+      return;
+    }
+
     if (!dragState) return;
     const heldMs = performance.now() - dragState.t0;
     const tapPx = dragState.pointerType === 'touch' ? 9 : 7;
@@ -320,6 +395,10 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
       if (isWithinOpenGuard()) return;
       if (!cardScene || sceneFailed) {
         toggleFold();
+        return;
+      }
+      if (!isFoldOpen && cardScene.hitWaxSeal?.(event.clientX, event.clientY)) {
+        toggleFold(true);
         return;
       }
       if (!isFoldOpen && cardScene.tapAt?.(event.clientX, event.clientY)) {
@@ -337,7 +416,10 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
     }
   }
 
-  function onStagePointerCancel() {
+  function onStagePointerCancel(event) {
+    activePointers.delete(event.pointerId);
+    if (activePointers.size < 2) pinchState = null;
+    if (activePointers.size === 0) wasPinching = false;
     dragState = null;
     cardScene?.releaseOrbit(0, 0);
     cardScene?.setPointer(0, 0, false, 0, 0);
@@ -349,11 +431,19 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
     }
   }
 
+  function onStageWheel(event) {
+    if (!isOpenState || !cardScene?.getZoom || !cardScene?.setZoom) return;
+    event.preventDefault();
+    const cur = cardScene.getZoom();
+    cardScene.setZoom(cur - event.deltaY * 0.0014);
+  }
+
   stageEl?.addEventListener('pointerdown', onStagePointerDown);
   stageEl?.addEventListener('pointermove', onStagePointerMove);
   stageEl?.addEventListener('pointerup', onStagePointerUp);
   stageEl?.addEventListener('pointercancel', onStagePointerCancel);
   stageEl?.addEventListener('pointerleave', onStagePointerLeave);
+  stageEl?.addEventListener('wheel', onStageWheel, { passive: false });
 
   backdropEl?.addEventListener('click', () => {
     if (isWithinOpenGuard()) return;
@@ -363,6 +453,11 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
   closeBtn?.addEventListener('click', () => {
     if (isWithinOpenGuard()) return;
     close();
+  });
+
+  styleBtn?.addEventListener('click', () => {
+    if (isWithinOpenGuard()) return;
+    cycleEdition();
   });
 
   foldBtn?.addEventListener('click', () => {
@@ -391,7 +486,7 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
     if (isOpenState && activeIndex >= 0 && activeIndex < wishes.length) {
       const nextWish = wishes[activeIndex];
       updateMetadata(nextWish, activeIndex);
-      cardScene?.updateCard(toCardPayload(nextWish));
+      cardScene?.updateCard(toCardPayload(nextWish, selectedEditionId));
     }
   }
 
@@ -401,6 +496,7 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
     stageEl?.removeEventListener('pointerup', onStagePointerUp);
     stageEl?.removeEventListener('pointercancel', onStagePointerCancel);
     stageEl?.removeEventListener('pointerleave', onStagePointerLeave);
+    stageEl?.removeEventListener('wheel', onStageWheel);
     cardScene?.dispose();
     cardScene = null;
   }

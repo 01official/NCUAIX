@@ -1213,11 +1213,11 @@ body.ui-hidden .meteor-guide {
 .gcard-controls {
   position: relative;
   z-index: 3;
-  width: min(468px, calc(100vw - 24px));
+  width: min(680px, calc(100vw - 24px));
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
   padding: 8px 14px;
   background: rgba(9, 12, 19, 0.78);
   border-bottom: 1px solid rgba(223, 193, 139, 0.38);
@@ -1230,12 +1230,16 @@ body.ui-hidden .meteor-guide {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .wish-card-actions {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .wish-card-index {
@@ -1244,6 +1248,7 @@ body.ui-hidden .meteor-guide {
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.06em;
   color: var(--champagne);
+  white-space: nowrap;
 }
 
 .card-nav-btn,
@@ -1257,6 +1262,8 @@ body.ui-hidden .meteor-guide {
   letter-spacing: 0.06em;
   color: var(--text-soft);
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: color 0.16s ease, opacity 0.16s ease;
 }
 
@@ -1273,6 +1280,25 @@ body.ui-hidden .meteor-guide {
 .card-nav-sep {
   font-size: 11px;
   color: var(--text-faint);
+}
+
+.card-style-btn {
+  appearance: none;
+  border: 1px solid rgba(240, 233, 221, 0.24);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-soft);
+  padding: 4px 10px;
+  font-family: var(--font-editorial);
+  font-size: 12.5px;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  transition: color 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.card-style-btn:hover {
+  color: var(--champagne);
+  border-color: rgba(223, 193, 139, 0.55);
+  background: rgba(223, 193, 139, 0.1);
 }
 
 .card-write-btn {
@@ -1488,14 +1514,20 @@ body.ui-hidden .meteor-guide {
     flex-wrap: wrap;
     justify-content: center;
     padding: 6px 10px;
-    gap: 8px;
+    gap: 6px 10px;
+  }
+
+  .wish-card-actions {
+    justify-content: center;
+    gap: 6px 8px;
   }
 
   .wish-card-close,
   .card-nav-btn,
+  .card-style-btn,
   .card-write-btn,
   .inline-text-btn {
-    min-height: 38px;
+    min-height: 34px;
     display: inline-flex;
     align-items: center;
   }

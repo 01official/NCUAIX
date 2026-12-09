@@ -9,7 +9,7 @@
 
 export const SLOTS = {
   greeting: {
-    box: { x0: 0.1, y0: 0.07, x1: 0.9, y1: 0.17 },
+    box: { x0: 0.09, y0: 0.095, x1: 0.54, y1: 0.195 },
     align: "left",
     multiline: false,
     prefix: "Dear ",
@@ -17,7 +17,7 @@ export const SLOTS = {
     placeholder: "name",
   },
   body: {
-    box: { x0: 0.1, y0: 0.24, x1: 0.9, y1: 0.78 },
+    box: { x0: 0.09, y0: 0.255, x1: 0.91, y1: 0.775 },
     align: "left",
     multiline: true,
     prefix: "",
@@ -25,7 +25,7 @@ export const SLOTS = {
     placeholder: "Your letter",
   },
   signature: {
-    box: { x0: 0.3, y0: 0.83, x1: 0.9, y1: 0.93 },
+    box: { x0: 0.34, y0: 0.805, x1: 0.91, y1: 0.895 },
     align: "right",
     multiline: false,
     prefix: "— ",
@@ -36,16 +36,16 @@ export const SLOTS = {
 
 export const SLOT_MIN_SCALE = 0.6;
 const SCALE_STEP = 0.05;
-export const SLOT_LINE_HEIGHT = 1.45;
+export const SLOT_LINE_HEIGHT = 1.5;
 
 export const SLOT_FONT_FRACTION = {
   greeting: 0.058,
-  body: 0.056,
-  signature: 0.052,
+  body: 0.062,
+  signature: 0.054,
 };
 
 export const INK_COLORS = {
-  black: "#2b2623",
+  black: "#261e19",
   red: "#a8322c",
   gold: "#c9a24a",
 };
@@ -104,6 +104,8 @@ function splitLong(word, maxEm, measure) {
   return parts;
 }
 
+const NO_LINE_START = /^[,.;:!?、。，！？；：）］｝》」』】%]$/;
+
 function wrapParagraph(paragraph, maxEm, measure) {
   const lines = [];
   let cur = "";
@@ -114,7 +116,11 @@ function wrapParagraph(paragraph, maxEm, measure) {
     }
     const pieces = measure(tok) > maxEm ? splitLong(tok, maxEm, measure) : [tok];
     for (const piece of pieces) {
-      if (cur && measure((cur + piece).trimEnd()) > maxEm) {
+      if (
+        cur &&
+        measure((cur + piece).trimEnd()) > maxEm &&
+        !(NO_LINE_START.test(piece) && measure((cur + piece).trimEnd()) <= maxEm * 1.12)
+      ) {
         lines.push(cur.trimEnd());
         cur = piece;
       } else {
@@ -161,20 +167,21 @@ export function layoutSlotText(text, slot, { measure, faceAspect }) {
   return { ...last, fontScale: SLOT_MIN_SCALE };
 }
 
-/** Preload bundled/web calligraphic fonts needed for the chosen mode before canvas draw. */
+/** Preload bundled/web calligraphic fonts needed for postcard covers, interiors, and wishes. */
 export async function loadCardFonts(card) {
   if (typeof document === "undefined" || !document.fonts) return;
-  const sample = `${card?.greeting || ""}${card?.message || ""}${card?.signature || ""}Dear ,—致冬夜`;
-  try {
-    await document.fonts.load('500 64px "LXGW WenKai Screen"', sample);
-  } catch {
-    /* fallback faces handle offline/blocked cases gracefully */
-  }
+  const sample = `${card?.greeting || ""}${card?.message || ""}${card?.signature || ""}Dear ,—致冬夜Christmas Post`;
+  await Promise.allSettled([
+    document.fonts.load('500 64px "LXGW WenKai Screen"', sample),
+    document.fonts.load('500 64px "Great Vibes"', "Christmas Post Warm Wishes"),
+    document.fonts.load('500 48px "Cormorant Garamond"', "POSTCARD DEC 25"),
+    document.fonts.load('500 48px "Noto Serif SC"', sample),
+  ]);
 }
 
 /**
  * Draw the three slots (greeting, body, signature) onto the inside-right sheet canvas
- * using the website's exact proportions, ink colour, auto-fit scaling, and handwriting.
+ * with letterpress ruled lines strictly synchronized to the computed text baselines.
  */
 export async function drawCardSlotsOnSheet(canvas, card) {
   if (!card) return;
@@ -186,8 +193,8 @@ export async function drawCardSlotsOnSheet(canvas, card) {
   const h = canvas.height;
   const faceAspect = w / h;
   const inkKey = card.ink && INK_COLORS[card.ink] ? card.ink : "black";
-  const color = INK_COLORS[inkKey];
-  const mode = card.font || "hand-en";
+  const color = card.inkHex || INK_COLORS[inkKey];
+  const mode = card.font || "hand-zh";
   const family = slotFontFamily(mode);
 
   const entries = [
@@ -229,6 +236,35 @@ export async function drawCardSlotsOnSheet(canvas, card) {
     };
 
     if (multiline) {
+      // Draw synchronized warm-sepia letterpress ruled lines matching text line spacing
+      ctx.save();
+      ctx.strokeStyle = "rgba(138, 114, 88, 0.26)";
+      ctx.lineWidth = 2;
+      let ry = by;
+      const bodyBottom = by + bh;
+      let lineCount = 0;
+      const drawRuleAt = (ruleY) => {
+        ctx.beginPath();
+        ctx.moveTo(bx, ruleY);
+        ctx.lineTo(bx + bw, ruleY);
+        ctx.stroke();
+      };
+      for (const line of layout.lines) {
+        if (line === "") {
+          ry += lineH * BLANK_LINE_RATIO;
+        } else {
+          drawRuleAt(ry + lineH * 0.84);
+          ry += lineH;
+          lineCount += 1;
+        }
+      }
+      while (lineCount < 6 && ry + lineH * 0.84 <= bodyBottom) {
+        drawRuleAt(ry + lineH * 0.84);
+        ry += lineH;
+        lineCount += 1;
+      }
+      ctx.restore();
+
       ctx.textAlign = align;
       const x = align === "left" ? bx : bx + bw;
       let y = by;
@@ -236,7 +272,7 @@ export async function drawCardSlotsOnSheet(canvas, card) {
         if (line === "") {
           y += lineH * BLANK_LINE_RATIO;
         } else {
-          drawInk(line, x, y + lineH * 0.5);
+          drawInk(line, x, y + lineH * 0.46);
           y += lineH;
         }
       }
@@ -244,18 +280,28 @@ export async function drawCardSlotsOnSheet(canvas, card) {
       const top = by + (bh - lineH) / 2;
       ctx.textAlign = align;
       const x = align === "left" ? bx : bx + bw;
-      drawInk(layout.lines[0], x, top + lineH / 2);
+      if (slot === "signature") {
+        ctx.save();
+        ctx.strokeStyle = "rgba(138, 114, 88, 0.3)";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(bx + bw * 0.18, top + lineH * 0.86);
+        ctx.lineTo(bx + bw, top + lineH * 0.86);
+        ctx.stroke();
+        ctx.restore();
+      }
+      drawInk(layout.lines[0], x, top + lineH * 0.48);
     }
   }
 
   if (card.dateText) {
     const sigBox = SLOTS.signature.box;
-    const datePx = Math.max(16, h * 0.025);
-    ctx.font = `400 ${datePx}px ${SLOT_SERIF}`;
-    ctx.fillStyle = "rgba(84, 68, 52, 0.72)";
+    const datePx = Math.max(18, h * 0.025);
+    ctx.font = `500 ${datePx}px ${SLOT_SERIF}`;
+    ctx.fillStyle = "rgba(92, 74, 56, 0.74)";
     ctx.textAlign = "right";
     ctx.textBaseline = "top";
-    ctx.fillText(card.dateText, sigBox.x1 * w, sigBox.y1 * h + datePx * 0.15);
+    ctx.fillText(card.dateText, sigBox.x1 * w, sigBox.y1 * h + datePx * 0.18);
   }
   ctx.restore();
 }
