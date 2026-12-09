@@ -7,8 +7,9 @@ import { createMusicBox } from './audio.js';
 import { createWishService } from './wishes.js';
 import { createWishMeteorSystem } from './wishMeteors.js';
 import { createGreetingCard } from './greetingCard.js';
+import { createSharePosterModal } from './shareCard.js';
 import { CITY_PRESETS, formatCoordLabel } from './starCatalog.js';
-import { encodeTreeShareUrl, decodeTreeShareHash } from './share.js';
+import { decodeTreeShareHash } from './share.js';
 import { ORNAMENT_CATALOG, getOrnamentConfig } from './ornaments.js';
 import { renderOrnamentThumbnails } from './ornamentPreview.js';
 import { setupOrnamentInteraction } from './interaction.js';
@@ -41,11 +42,13 @@ const wishAuthorInput = document.getElementById('wish-author');
 const wishCharCountEl = document.getElementById('wish-char-count');
 const wishSubmitBtn = document.getElementById('btn-wish-submit');
 const wishListEl = document.getElementById('wish-list');
+const wishDrawerPosterBtn = document.getElementById('btn-wish-drawer-poster');
 const wishDrawerShowerBtn = document.getElementById('btn-wish-drawer-shower');
 const wishDrawerTuneBtn = document.getElementById('btn-wish-drawer-tune');
 
 const wishHoverTag = document.getElementById('wish-hover-tag');
 const wishCardModal = document.getElementById('wish-card-modal');
+const sharePosterModal = document.getElementById('share-poster-modal');
 
 const wishMeteorsBtn = document.getElementById('btn-wish-meteors');
 const wishDensitySlider = document.getElementById('wish-density-slider');
@@ -152,12 +155,42 @@ function hideWishHoverTag() {
   wishHoverTag?.classList.remove('is-visible');
 }
 
+const sharePoster = createSharePosterModal({
+  modalEl: sharePosterModal,
+  captureSceneCanvas: () => {
+    renderFrame();
+    return renderer.domElement;
+  },
+  getSharePayload: () => ({
+    lightMode: fairyLights.getMode(),
+    snowEnabled: snow.isEnabled(),
+    skyDarkness: getSkyDarkness(),
+    ornaments: interaction.exportOrnaments(),
+  }),
+  getTreeMeta: () => ({
+    ornamentCount: interaction.exportOrnaments().length,
+    cityName: getSkyLocation().name,
+    latestWishAuthor: currentWishes[0]?.author || '',
+  }),
+  onNotify: showToast,
+  onOpenChange: (open) => {
+    controls.enabled = !open && !greetingCard.isOpen();
+    if (open) {
+      openDrawer(null);
+      greetingCard.close();
+      hideWishHoverTag();
+      wishMeteors.clearHover();
+    }
+  },
+});
+
 const greetingCard = createGreetingCard({
   modalEl: wishCardModal,
   onOpenChange: (open) => {
-    controls.enabled = !open;
+    controls.enabled = !open && !sharePoster.isOpen();
     if (open) {
       openDrawer(null);
+      sharePoster.close();
       hideWishHoverTag();
       wishMeteors.clearHover();
     }
@@ -920,25 +953,8 @@ musicBtn.addEventListener('click', async () => {
   showToast(next ? '已开启圣诞八音盒' : '已暂停八音盒');
 });
 
-async function handleShare() {
-  const shareUrl = encodeTreeShareUrl({
-    lightMode: fairyLights.getMode(),
-    snowEnabled: snow.isEnabled(),
-    skyDarkness: getSkyDarkness(),
-    ornaments: interaction.exportOrnaments(),
-  });
-  window.history.replaceState(null, '', shareUrl);
-
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(shareUrl);
-      showToast('专属分享链接已复制，发给朋友即可看到你的圣诞树');
-      return;
-    }
-  } catch {
-    // Fallback below if clipboard permission is unavailable
-  }
-  showToast('链接已更新至地址栏，可直接复制分享');
+function handleShare() {
+  sharePoster.open();
 }
 
 function handleScreenshot() {
@@ -948,6 +964,7 @@ function handleScreenshot() {
 
 shareBtn?.addEventListener('click', handleShare);
 drawerShareBtn?.addEventListener('click', handleShare);
+wishDrawerPosterBtn?.addEventListener('click', handleShare);
 screenshotBtn?.addEventListener('click', handleScreenshot);
 drawerScreenshotBtn?.addEventListener('click', handleScreenshot);
 
@@ -959,6 +976,7 @@ function toggleCleanMode(forceHidden) {
   if (next) {
     setDrawerOpen(false);
     greetingCard.close();
+    sharePoster.close();
     hideWishHoverTag();
     dismissMeteorGuide(true);
   }
@@ -998,7 +1016,9 @@ window.addEventListener('keydown', (event) => {
     event.preventDefault();
     interaction.undo();
   } else if (event.key === 'Escape') {
-    if (greetingCard.isOpen()) {
+    if (sharePoster.isOpen()) {
+      sharePoster.close();
+    } else if (greetingCard.isOpen()) {
       greetingCard.close();
     } else if (activeDrawerName !== null) {
       openDrawer(null);

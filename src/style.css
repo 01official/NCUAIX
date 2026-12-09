@@ -1330,6 +1330,173 @@ body.ui-hidden .meteor-guide {
 }
 
 /* ==========================================================================
+   Shareable QR Greeting Poster Modal
+   ========================================================================== */
+.share-poster-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 42;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(12px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom));
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.26s ease, visibility 0.26s ease;
+}
+
+.share-poster-modal.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.share-poster-backdrop {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle at 50% 40%,
+    rgba(14, 18, 30, 0.8) 0%,
+    rgba(4, 6, 12, 0.9) 100%
+  );
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.share-poster-panel {
+  position: relative;
+  z-index: 1;
+  width: min(460px, calc(100vw - 24px));
+  max-height: calc(100dvh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px 14px;
+  background: rgba(9, 12, 20, 0.86);
+  border: 1px solid rgba(223, 193, 139, 0.34);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: var(--text-main);
+}
+
+.share-poster-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.share-poster-head h2 {
+  margin: 0;
+  font-family: var(--font-calligraphy);
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--champagne);
+}
+
+.share-poster-preview-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 180px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.share-poster-img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: min(56dvh, 520px);
+  border-radius: 10px;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.56);
+  border: 1px solid rgba(223, 193, 139, 0.28);
+  -webkit-touch-callout: default;
+}
+
+.share-poster-loading {
+  font-family: var(--font-calligraphy);
+  font-size: 15px;
+  letter-spacing: 0.08em;
+  color: var(--champagne);
+}
+
+.share-poster-loading[hidden],
+.share-poster-img[hidden] {
+  display: none;
+}
+
+.share-poster-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.share-poster-fields {
+  display: grid;
+  grid-template-columns: 0.85fr 1.15fr;
+  gap: 8px;
+}
+
+.share-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.share-field span {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--text-faint);
+}
+
+.share-field-input {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid rgba(240, 233, 221, 0.2);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-main);
+  padding: 6px 8px;
+  font-family: var(--font-editorial);
+  font-size: 13px;
+  outline: none;
+  transition: border-color 0.16s ease;
+}
+
+.share-field-input:focus {
+  border-color: var(--champagne);
+}
+
+.share-poster-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.share-poster-actions .card-style-btn.is-on {
+  border-color: rgba(223, 193, 139, 0.52);
+  color: var(--champagne);
+}
+
+.share-poster-actions .card-write-btn {
+  margin-left: auto;
+}
+
+.share-poster-tip {
+  margin: 0;
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  color: var(--text-faint);
+  text-align: center;
+}
+
+/* ==========================================================================
    Subtle Editorial Toast
    ========================================================================== */
 .toast {
@@ -1540,6 +1707,34 @@ body.ui-hidden .meteor-guide {
     min-height: 34px;
     display: inline-flex;
     align-items: center;
+  }
+
+  .share-poster-panel {
+    padding: 10px 12px 12px;
+    gap: 8px;
+  }
+
+  .share-poster-img {
+    max-height: min(46dvh, 410px);
+  }
+
+  .share-poster-fields {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .share-field-input {
+    font-size: 16px;
+    padding: 6px 8px;
+  }
+
+  .share-poster-actions {
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .share-poster-actions .card-write-btn {
+    margin-left: 0;
   }
 }
 

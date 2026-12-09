@@ -3,6 +3,10 @@ import { ORNAMENT_CATALOG } from './ornaments.js';
 const HASH_PREFIX = '#tree=';
 const VALID_LIGHT_MODES = new Set(['warm', 'colorful', 'chase', 'off']);
 
+function round2(n) {
+  return Math.round(n * 100) / 100;
+}
+
 function round3(n) {
   return Math.round(n * 1000) / 1000;
 }
@@ -65,6 +69,62 @@ export function encodeTreeShareUrl({ lightMode, snowEnabled, skyDarkness, orname
   const encoded = toBase64Url(JSON.stringify(payload));
   const baseUrl = `${window.location.origin}${window.location.pathname}${window.location.search}`;
   return `${baseUrl}${HASH_PREFIX}${encoded}`;
+}
+
+/**
+ * Encode a QR-friendly share URL capped <= 250 chars so Reed-Solomon QR modules
+ * remain sparse, high-contrast, and reliably scannable on phone cameras / WeChat.
+ */
+export function encodeCompactQrShareUrl({
+  lightMode,
+  snowEnabled,
+  skyDarkness,
+  ornaments = [],
+  includeOrnaments = true,
+  maxOrnaments = 8,
+}) {
+  const baseUrl = `${window.location.origin}${window.location.pathname}${window.location.search}`;
+  if (!includeOrnaments) {
+    return baseUrl;
+  }
+
+  const typeIndexMap = new Map(ORNAMENT_CATALOG.map((item, idx) => [item.id, idx]));
+  const clampedDarkness =
+    typeof skyDarkness === 'number' && Number.isFinite(skyDarkness)
+      ? Math.max(0, Math.min(100, Math.round(skyDarkness * 100)))
+      : 72;
+
+  const trimmed = [];
+  for (const item of ornaments) {
+    if (trimmed.length >= maxOrnaments) break;
+    const typeIdx = typeIndexMap.get(item.type);
+    if (typeIdx === undefined) continue;
+    trimmed.push([
+      typeIdx,
+      round2(item.position[0]),
+      round2(item.position[1]),
+      round2(item.position[2]),
+      round2(item.normal[0]),
+      round2(item.normal[1]),
+      round2(item.normal[2]),
+      round2(item.spin ?? 0),
+    ]);
+  }
+
+  for (let count = trimmed.length; count >= 0; count -= 1) {
+    const payload = {
+      v: 1,
+      l: VALID_LIGHT_MODES.has(lightMode) ? lightMode : 'warm',
+      s: snowEnabled ? 1 : 0,
+      d: clampedDarkness,
+      o: trimmed.slice(0, count),
+    };
+    const candidate = `${baseUrl}${HASH_PREFIX}${toBase64Url(JSON.stringify(payload))}`;
+    if (candidate.length <= 250 || count === 0) {
+      return candidate;
+    }
+  }
+  return baseUrl;
 }
 
 /**

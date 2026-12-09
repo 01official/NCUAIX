@@ -289,6 +289,10 @@
           <div class="drawer-label-row">
             <span class="drawer-label">夜空回响</span>
             <div class="wish-drawer-tools">
+              <button id="btn-wish-drawer-poster" class="inline-text-btn" type="button">
+                生成海报
+              </button>
+              <span class="util-sep" aria-hidden="true">/</span>
               <button id="btn-wish-drawer-shower" class="inline-text-btn" type="button">
                 唤起流星
               </button>
@@ -377,6 +381,81 @@
             </button>
           </div>
         </footer>
+      </div>
+    </div>
+
+    <div
+      id="share-poster-modal"
+      class="share-poster-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="share-poster-title"
+      aria-hidden="true"
+    >
+      <div class="share-poster-backdrop" aria-hidden="true"></div>
+
+      <div class="share-poster-panel">
+        <header class="share-poster-head">
+          <h2 id="share-poster-title">生成分享贺卡</h2>
+          <button
+            id="btn-share-poster-close"
+            class="wish-card-close"
+            type="button"
+            aria-label="收起分享贺卡"
+          >
+            收起
+          </button>
+        </header>
+
+        <div class="share-poster-preview-wrap">
+          <div id="share-poster-loading" class="share-poster-loading" hidden>
+            正在生成二维码贺卡…
+          </div>
+          <img
+            id="share-poster-img"
+            class="share-poster-img"
+            alt="冬夜圣诞树分享贺卡预览"
+            hidden
+          />
+        </div>
+
+        <div class="share-poster-controls">
+          <div class="share-poster-fields">
+            <label class="share-field">
+              <span>署名</span>
+              <input
+                id="share-nickname-input"
+                class="share-field-input"
+                type="text"
+                maxlength="12"
+                placeholder="冬夜旅人"
+              />
+            </label>
+            <label class="share-field">
+              <span>寄语</span>
+              <input
+                id="share-tagline-input"
+                class="share-field-input"
+                type="text"
+                maxlength="22"
+                placeholder="平安夜一起拆开这份冬夜祝福"
+              />
+            </label>
+          </div>
+
+          <div class="share-poster-actions">
+            <button id="btn-share-include-ornaments" class="card-style-btn is-on" type="button">
+              携带挂饰 · 开
+            </button>
+            <button id="btn-share-copy-link" class="card-style-btn" type="button">
+              复制链接
+            </button>
+            <button id="btn-share-save" class="card-write-btn" type="button">
+              保存海报
+            </button>
+          </div>
+          <p class="share-poster-tip">保存图片或长按海报发送给朋友，扫码即可点亮你的圣诞树</p>
+        </div>
       </div>
     </div>
 
