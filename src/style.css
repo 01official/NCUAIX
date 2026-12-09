@@ -276,6 +276,105 @@ body.ui-hidden .restore-link:hover {
 }
 
 /* ==========================================================================
+   Subtle Meteor Click-to-Wish Guide Pill
+   ========================================================================== */
+@keyframes meteor-guide-pulse {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+.meteor-guide {
+  position: fixed;
+  top: calc(74px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translate(-50%, -8px);
+  z-index: 14;
+  max-width: calc(100vw - 24px);
+  padding: 7px 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(7, 10, 17, 0.74);
+  border-bottom: 1px solid rgba(223, 193, 139, 0.45);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--text-main);
+  font-size: 12.5px;
+  letter-spacing: 0.04em;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+.meteor-guide.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  pointer-events: auto;
+}
+
+body.ui-hidden .meteor-guide {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.meteor-guide-icon {
+  width: 15px;
+  height: 15px;
+  color: var(--champagne);
+  flex-shrink: 0;
+  animation: meteor-guide-pulse 2.4s ease-in-out infinite;
+}
+
+.meteor-guide-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.meteor-guide-action {
+  appearance: none;
+  border: 1px solid rgba(223, 193, 139, 0.5);
+  background: rgba(223, 193, 139, 0.12);
+  color: var(--champagne);
+  padding: 2px 8px;
+  font-family: inherit;
+  font-size: 11.5px;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.meteor-guide-action:hover {
+  background: rgba(223, 193, 139, 0.24);
+  border-color: var(--champagne);
+}
+
+.meteor-guide-close {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--text-faint);
+  padding: 0 2px;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 0.16s ease;
+}
+
+.meteor-guide-close:hover {
+  color: var(--text-main);
+}
+
+/* ==========================================================================
    Architectural Slide-Over Drawer (hidden until opened)
    ========================================================================== */
 .drawer-backdrop {
@@ -1674,6 +1773,20 @@ body.ui-hidden .restore-link:hover {
     top: calc(58px + env(safe-area-inset-top));
     max-width: calc(100vw - 28px);
     text-align: center;
+  }
+
+  .meteor-guide {
+    top: calc(64px + env(safe-area-inset-top));
+    padding: 6px 10px;
+    gap: 6px;
+    font-size: 12px;
+  }
+
+  .meteor-guide-action,
+  .meteor-guide-close {
+    min-height: 30px;
+    display: inline-flex;
+    align-items: center;
   }
 
   .wish-hover-tag {

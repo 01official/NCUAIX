@@ -16,6 +16,7 @@ import { setupOrnamentInteraction } from './interaction.js';
 const DARKNESS_STORAGE_KEY = 'ncuaix_sky_darkness_v1';
 const WISH_METEOR_PREFS_KEY = 'ncuaix_wish_meteor_prefs_v1';
 const AURORA_PREFS_KEY = 'ncuaix_aurora_prefs_v1';
+const METEOR_GUIDE_SEEN_KEY = 'ncuaix_meteor_guide_seen_v1';
 
 const appContainer = document.getElementById('app');
 const pickerEl = document.getElementById('ornament-picker');
@@ -82,6 +83,9 @@ const geolocateBtn = document.getElementById('btn-geolocate');
 const cityGridEl = document.getElementById('city-grid');
 
 const toastEl = document.getElementById('toast');
+const meteorGuideEl = document.getElementById('meteor-guide');
+const guideWriteBtn = document.getElementById('btn-guide-write');
+const guideCloseBtn = document.getElementById('btn-guide-close');
 
 let toastTimer = null;
 function showToast(message) {
@@ -96,7 +100,7 @@ function showToast(message) {
 
 const isCoarsePointer = window.matchMedia?.('(pointer: coarse)').matches;
 if (isCoarsePointer && gestureHintEl) {
-  gestureHintEl.textContent = '单指环视 · 轻点松枝挂饰 · 捕捉流星拆贺卡';
+  gestureHintEl.textContent = '单指环视 · 轻点松枝挂饰 · 点流星拆贺卡/许愿';
 }
 
 const {
@@ -209,6 +213,7 @@ const interaction = setupOrnamentInteraction({
     const isTouch = event.pointerType === 'touch';
     const hitWish = wishMeteors.handleTap(event.clientX, event.clientY, isTouch);
     if (!hitWish) return false;
+    dismissMeteorGuide(true);
     if (hitWish.__empty) {
       showToast('夜空尚无祝福，来写下第一张冬夜贺卡吧');
       openDrawer('wish');
@@ -316,7 +321,69 @@ function openDrawer(name) {
 
   drawerBackdrop?.classList.toggle('is-open', anyOpen);
   drawerBackdrop?.setAttribute('aria-hidden', String(!anyOpen));
+  if (wishOpen) {
+    dismissMeteorGuide(true);
+  }
 }
+
+let meteorGuideShowTimer = null;
+let meteorGuideHideTimer = null;
+
+function dismissMeteorGuide(remember = true) {
+  clearTimeout(meteorGuideShowTimer);
+  clearTimeout(meteorGuideHideTimer);
+  if (meteorGuideEl) {
+    meteorGuideEl.classList.remove('is-visible');
+    meteorGuideEl.setAttribute('aria-hidden', 'true');
+  }
+  if (remember) {
+    try {
+      localStorage.setItem(METEOR_GUIDE_SEEN_KEY, '1');
+    } catch {
+      // Ignore storage restrictions
+    }
+  }
+}
+
+function initMeteorGuide() {
+  if (!meteorGuideEl) return;
+  let alreadySeen = false;
+  try {
+    alreadySeen = localStorage.getItem(METEOR_GUIDE_SEEN_KEY) === '1';
+  } catch {
+    alreadySeen = false;
+  }
+  if (alreadySeen) return;
+
+  meteorGuideShowTimer = window.setTimeout(() => {
+    if (
+      activeDrawerName !== null ||
+      greetingCard.isOpen() ||
+      document.body.classList.contains('ui-hidden')
+    ) {
+      return;
+    }
+    meteorGuideEl.classList.add('is-visible');
+    meteorGuideEl.setAttribute('aria-hidden', 'false');
+    meteorGuideHideTimer = window.setTimeout(() => {
+      dismissMeteorGuide(true);
+    }, 11000);
+  }, 1200);
+}
+
+guideCloseBtn?.addEventListener('click', () => {
+  dismissMeteorGuide(true);
+});
+
+guideWriteBtn?.addEventListener('click', () => {
+  dismissMeteorGuide(true);
+  openDrawer('wish');
+  window.setTimeout(() => {
+    wishTextInput?.focus();
+  }, 240);
+});
+
+initMeteorGuide();
 
 function setDrawerOpen(open) {
   openDrawer(open ? 'control' : null);
@@ -828,7 +895,7 @@ function syncAtmosphereUI() {
 
   syncToggleRow(snowBtn, snow.isEnabled());
   syncToggleRow(autoRotateBtn, isAutoRotate());
-  musicBtn.classList.toggle('is-on', musicBox.isEnabled());
+  syncToggleRow(musicBtn, musicBox.isEnabled());
 }
 
 syncAtmosphereUI();
@@ -893,6 +960,7 @@ function toggleCleanMode(forceHidden) {
     setDrawerOpen(false);
     greetingCard.close();
     hideWishHoverTag();
+    dismissMeteorGuide(true);
   }
   document.body.classList.toggle('ui-hidden', next);
 }

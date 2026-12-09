@@ -2,25 +2,31 @@ import * as THREE from 'three';
 
 const UP_AXIS = new THREE.Vector3(0, 1, 0);
 
-// Warm incandescent white-gold & fiery amber meteor palette matching the reference shower
+// Warm incandescent white-gold, honey-amber, and cool silver-white shower palette
 const METEOR_TIERS = [
   {
-    coreRgb: [3.2, 2.75, 1.85],
+    coreRgb: [2.45, 2.15, 1.55],
     innerHex: 0xfff8e6,
     outerHex: 0xffa63a,
     emberHex: 0xffc46b,
   },
   {
-    coreRgb: [3.0, 2.45, 1.55],
+    coreRgb: [2.35, 1.98, 1.35],
     innerHex: 0xfff2d2,
     outerHex: 0xff922e,
     emberHex: 0xffb154,
   },
   {
-    coreRgb: [2.75, 2.25, 1.5],
+    coreRgb: [2.2, 1.85, 1.3],
     innerHex: 0xffeacc,
     outerHex: 0xffb347,
     emberHex: 0xffcf7d,
+  },
+  {
+    coreRgb: [2.25, 2.3, 2.45],
+    innerHex: 0xffffff,
+    outerHex: 0xdde7fb,
+    emberHex: 0xf7e3be,
   },
 ];
 
@@ -48,9 +54,9 @@ function createPinpointGlowTexture() {
 
   const grad = ctx.createRadialGradient(cx, cx, 0, cx, cx, cx);
   grad.addColorStop(0, 'rgba(255, 255, 255, 1.0)');
-  grad.addColorStop(0.14, 'rgba(255, 245, 214, 0.94)');
-  grad.addColorStop(0.32, 'rgba(255, 182, 74, 0.56)');
-  grad.addColorStop(0.62, 'rgba(255, 136, 40, 0.14)');
+  grad.addColorStop(0.1, 'rgba(255, 245, 214, 0.85)');
+  grad.addColorStop(0.24, 'rgba(255, 182, 74, 0.38)');
+  grad.addColorStop(0.48, 'rgba(255, 136, 40, 0.06)');
   grad.addColorStop(1, 'rgba(255, 120, 30, 0.0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
@@ -126,18 +132,18 @@ export function createWishMeteorSystem({ camera, domElement, isMobile = false })
   const tailTex = createTailGradientTexture();
   const emberTex = createEmberTexture();
 
-  // Razor-sharp pinpoint core + dual nested tapered needle cones (inner white-hot + outer amber halo)
-  const headGeo = new THREE.SphereGeometry(0.055, 8, 8);
-  const innerTailGeo = new THREE.ConeGeometry(0.032, 1.0, 8, 1, true);
+  // Fine pinpoint core + slender tapered needle cones (inner white-hot + outer amber halo)
+  const headGeo = new THREE.SphereGeometry(0.022, 8, 8);
+  const innerTailGeo = new THREE.ConeGeometry(0.013, 1.0, 6, 1, true);
   innerTailGeo.rotateX(Math.PI);
   innerTailGeo.translate(0, -0.5, 0);
 
-  const outerTailGeo = new THREE.ConeGeometry(0.088, 1.0, 8, 1, true);
+  const outerTailGeo = new THREE.ConeGeometry(0.032, 1.0, 6, 1, true);
   outerTailGeo.rotateX(Math.PI);
   outerTailGeo.translate(0, -0.5, 0);
 
-  // Dense sparkling golden ember particle pool for wakes and catch bursts
-  const sparkleCount = isMobile ? 200 : 380;
+  // Fine sparkling golden ember particle pool for wakes and catch bursts
+  const sparkleCount = isMobile ? 220 : 420;
   const sparklePos = new Float32Array(sparkleCount * 3);
   const sparkleCol = new Float32Array(sparkleCount * 3);
   const sparkleLife = new Float32Array(sparkleCount);
@@ -156,7 +162,7 @@ export function createWishMeteorSystem({ camera, domElement, isMobile = false })
   sparkleGeo.setAttribute('color', new THREE.BufferAttribute(sparkleCol, 3));
 
   const sparkleMat = new THREE.PointsMaterial({
-    size: isMobile ? 0.24 : 0.2,
+    size: isMobile ? 0.13 : 0.105,
     map: emberTex,
     vertexColors: true,
     transparent: true,
@@ -221,11 +227,11 @@ export function createWishMeteorSystem({ camera, domElement, isMobile = false })
   const tmpSample = new THREE.Vector3();
 
   function getMaxActive() {
-    return Math.round(4 + density * (isMobile ? 6 : 10));
+    return Math.round(7 + density * (isMobile ? 7 : 13));
   }
 
   function getSpawnInterval() {
-    return 3.4 - density * 2.65;
+    return 2.3 - density * 1.85;
   }
 
   function nextWishFromPool() {
@@ -250,11 +256,16 @@ export function createWishMeteorSystem({ camera, domElement, isMobile = false })
   function spawnMeteor(wish, isHero = false) {
     const id = nextMeteorId++;
     const hasWish = Boolean(wish && wish.text);
+    const isMainCascade = isHero || Math.random() < 0.65;
     const tierIndex = isHero
       ? 0
-      : hasWish
-        ? hashString(wish.id || wish.text) % METEOR_TIERS.length
-        : id % METEOR_TIERS.length;
+      : isMainCascade
+        ? hasWish
+          ? hashString(wish.id || wish.text) % 3
+          : id % 3
+        : Math.random() < 0.6
+          ? 3
+          : 2;
     const tier = METEOR_TIERS[tierIndex];
 
     const meteorGroup = new THREE.Group();
@@ -271,7 +282,7 @@ export function createWishMeteorSystem({ camera, domElement, isMobile = false })
       map: glowTex,
       color: tier.emberHex,
       transparent: true,
-      opacity: 0.94,
+      opacity: 0.9,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       fog: false,
@@ -282,7 +293,7 @@ export function createWishMeteorSystem({ camera, domElement, isMobile = false })
       map: tailTex,
       color: tier.innerHex,
       transparent: true,
-      opacity: 0.96,
+      opacity: isMainCascade ? 0.95 : 0.72,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
       depthWrite: false,
@@ -294,7 +305,7 @@ export function createWishMeteorSystem({ camera, domElement, isMobile = false })
       map: tailTex,
       color: tier.outerHex,
       transparent: true,
-      opacity: 0.78,
+      opacity: isMainCascade ? 0.78 : 0.45,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
       depthWrite: false,
@@ -304,13 +315,23 @@ export function createWishMeteorSystem({ camera, domElement, isMobile = false })
 
     meteorGroup.add(outerTailMesh, innerTailMesh, haloSprite, headMesh);
 
-    // Parallel shower distribution across upper-right & upper sky framing the tree
+    // Reference composition: dense golden firefall stream + delicate silver-white upper sky streaks
     const { forward, right } = getCameraBasis();
-    const depth = isHero ? 8.2 + Math.random() * 1.6 : 7.5 + Math.random() * 8.0;
+    const depth = isHero
+      ? 8.5 + Math.random() * 1.8
+      : isMainCascade
+        ? 8.0 + Math.random() * 5.5
+        : 10.5 + Math.random() * 6.0;
     const startLateral = isHero
-      ? 3.6 + Math.random() * 2.4
-      : -4.0 + Math.random() * 17.0;
-    const startY = isHero ? 11.4 + Math.random() * 1.4 : 10.5 + Math.random() * 5.0;
+      ? 3.8 + Math.random() * 2.5
+      : isMainCascade
+        ? 2.0 + Math.random() * 7.5
+        : -5.5 + Math.random() * 18.0;
+    const startY = isHero
+      ? 11.5 + Math.random() * 1.4
+      : isMainCascade
+        ? 10.5 + Math.random() * 4.5
+        : 11.5 + Math.random() * 4.5;
 
     const startPos = new THREE.Vector3()
       .copy(forward)
@@ -318,17 +339,17 @@ export function createWishMeteorSystem({ camera, domElement, isMobile = false })
       .addScaledVector(right, startLateral);
     startPos.y = startY;
 
-    // Unified upper-right to lower-left shower radiant with subtle natural angle spread
-    const jitterRight = (Math.random() - 0.5) * 0.035;
-    const jitterDepth = (Math.random() - 0.5) * 0.04;
+    // Unified upper-right to lower-left shower radiant
+    const jitterRight = (Math.random() - 0.5) * 0.03;
+    const jitterDepth = (Math.random() - 0.5) * 0.035;
     const radiantDir = new THREE.Vector3()
       .copy(right)
-      .multiplyScalar(-0.5 + jitterRight)
-      .addScaledVector(UP_AXIS, -0.86)
+      .multiplyScalar(-0.56 + jitterRight)
+      .addScaledVector(UP_AXIS, -0.83)
       .addScaledVector(forward, jitterDepth)
       .normalize();
 
-    const speed = isHero ? 2.15 : 1.75 + Math.random() * 0.85;
+    const speed = isHero ? 2.15 : isMainCascade ? 1.85 + Math.random() * 0.65 : 1.55 + Math.random() * 0.55;
     const velocity = radiantDir.multiplyScalar(speed);
 
     meteorGroup.position.copy(startPos);
@@ -336,7 +357,7 @@ export function createWishMeteorSystem({ camera, domElement, isMobile = false })
 
     const glideDuration = isHero ? 6.2 : 4.8 + Math.random() * 2.0;
     const lingerDuration = isHero ? 1.8 : 1.3;
-    const isBlazing = isHero || tierIndex === 0 || (hasWish && id % 2 === 0);
+    const isBlazing = isHero || (isMainCascade && tierIndex <= 1);
 
     const record = {
       id,
@@ -360,8 +381,12 @@ export function createWishMeteorSystem({ camera, domElement, isMobile = false })
       trailTimer: 0,
       forcedFade: false,
       fadeAlpha: 1,
-      lengthTier: isHero ? 1.35 : isBlazing ? 1.08 + Math.random() * 0.22 : 0.72 + Math.random() * 0.25,
-      sizeBias: isHero ? 1.2 : 0.82 + Math.random() * 0.26,
+      lengthTier: isHero
+        ? 1.38
+        : isMainCascade
+          ? 0.92 + Math.random() * 0.38
+          : 0.55 + Math.random() * 0.25,
+      sizeBias: isHero ? 1.15 : isMainCascade ? 0.78 + Math.random() * 0.24 : 0.58 + Math.random() * 0.16,
     };
 
     activeMeteors.push(record);
@@ -391,8 +416,8 @@ export function createWishMeteorSystem({ camera, domElement, isMobile = false })
     }
   }
 
-  // Launch gentle golden ambient shower immediately on startup
-  seedInitialShower(isMobile ? 3 : 4);
+  // Launch slender golden cascade shower immediately on startup
+  seedInitialShower(isMobile ? 5 : 8);
 
   function setWishes(list) {
     const wasEmpty = wishes.length === 0;
@@ -487,8 +512,8 @@ export function createWishMeteorSystem({ camera, domElement, isMobile = false })
 
       tmpDir.copy(m.velocity).normalize();
 
-      // Sample 5 points from bright meteor head back along the golden needle streak
-      const offsets = [0, 0.85, 1.7, 2.6, 3.6];
+      // Sample 6 points from bright meteor head back along the slender streak
+      const offsets = [0, 0.85, 1.7, 2.6, 3.5, 4.4];
       for (const backOffset of offsets) {
         tmpSample.copy(m.group.position).addScaledVector(tmpDir, -backOffset);
         tmpSample.project(camera);
@@ -592,56 +617,57 @@ export function createWishMeteorSystem({ camera, domElement, isMobile = false })
       alpha *= m.fadeAlpha;
       m.group.position.addScaledVector(m.velocity, dt * motionFactor);
 
+      const headScaleMult = 0.65 + intensity * 0.45;
       const isHovered = m.id === hoveredMeteorId;
       const hoverBoost = isHovered ? 1.36 : 1.0;
       const pulse = 1 + Math.sin(elapsed * 5.2 + m.id * 1.9) * 0.08;
 
-      m.headMesh.scale.setScalar(m.sizeBias * scaleMult * hoverBoost * pulse);
-      m.haloSprite.scale.setScalar(0.92 * m.sizeBias * scaleMult * hoverBoost * pulse);
+      m.headMesh.scale.setScalar(0.85 * m.sizeBias * headScaleMult * hoverBoost * pulse);
+      m.haloSprite.scale.setScalar(0.28 * m.sizeBias * headScaleMult * hoverBoost * pulse);
 
       tmpDir.copy(m.velocity).normalize();
       m.innerTailMesh.quaternion.setFromUnitVectors(UP_AXIS, tmpDir);
       m.outerTailMesh.quaternion.copy(m.innerTailMesh.quaternion);
 
-      const tailLen = 9.2 * m.lengthTier * tailLenMult * tailFactor;
-      const tailWidth = 0.92 * m.sizeBias * scaleMult * hoverBoost;
-      m.innerTailMesh.scale.set(tailWidth, Math.max(0.2, tailLen * 0.72), tailWidth);
-      m.outerTailMesh.scale.set(tailWidth * 1.25, Math.max(0.25, tailLen), tailWidth * 1.25);
+      const tailLen = 9.4 * m.lengthTier * tailLenMult * tailFactor;
+      const tailWidth = 0.88 * m.sizeBias * scaleMult * hoverBoost;
+      m.innerTailMesh.scale.set(tailWidth, Math.max(0.2, tailLen * 0.76), tailWidth);
+      m.outerTailMesh.scale.set(tailWidth * 1.2, Math.max(0.25, tailLen), tailWidth * 1.2);
 
       m.headMat.opacity = alpha * opacityMult;
-      m.haloMat.opacity = alpha * opacityMult * (isHovered ? 1.0 : 0.92);
-      m.innerTailMat.opacity = alpha * opacityMult * tailFactor * 0.95;
-      m.outerTailMat.opacity = alpha * opacityMult * tailFactor * 0.78;
+      m.haloMat.opacity = alpha * opacityMult * (isHovered ? 0.95 : 0.78);
+      m.innerTailMat.opacity = alpha * opacityMult * tailFactor * 0.96;
+      m.outerTailMat.opacity = alpha * opacityMult * tailFactor * 0.72;
 
-      // Shed rich glittering golden ember wake tightly hugging the streak tail
+      // Shed fine ember particles tightly hugging the slender streak
       m.trailTimer += dt;
-      const emitInterval = isMobile ? 0.05 : m.isBlazing ? 0.028 : 0.05;
+      const emitInterval = isMobile ? 0.055 : m.isBlazing ? 0.032 : 0.06;
       if (m.trailTimer >= emitInterval && m.elapsed < m.glideDuration + m.lingerDuration * 0.35) {
         m.trailTimer = 0;
         const burst = !isMobile && m.isBlazing ? 2 : 1;
         for (let k = 0; k < burst; k++) {
-          const backAlongTail = 0.15 + Math.random() * Math.min(3.6, tailLen * 0.38);
+          const backAlongTail = 0.12 + Math.random() * Math.min(3.8, tailLen * 0.4);
           tmpVec
             .copy(m.group.position)
             .addScaledVector(tmpDir, -backAlongTail)
             .add(
               tmpSample.set(
-                (Math.random() - 0.5) * 0.24,
-                (Math.random() - 0.5) * 0.24,
-                (Math.random() - 0.5) * 0.24
+                (Math.random() - 0.5) * 0.1,
+                (Math.random() - 0.5) * 0.1,
+                (Math.random() - 0.5) * 0.1
               )
             );
           const emberVel = new THREE.Vector3(
-            (Math.random() - 0.5) * 0.28 + tmpDir.x * 0.18,
-            -0.16 - Math.random() * 0.26,
-            (Math.random() - 0.5) * 0.28 + tmpDir.z * 0.18
+            (Math.random() - 0.5) * 0.18 + tmpDir.x * 0.16,
+            -0.12 - Math.random() * 0.2,
+            (Math.random() - 0.5) * 0.18 + tmpDir.z * 0.16
           );
           emitSparkle(
             tmpVec,
             emberVel,
             m.emberHex,
-            0.9 + Math.random() * 0.8,
-            alpha * (0.85 + intensity * 0.55)
+            0.8 + Math.random() * 0.7,
+            alpha * (0.75 + intensity * 0.45)
           );
         }
       }
