@@ -1,18 +1,7 @@
-const POSTCARD_THEMES = [
-  { id: 'crimson-tree', art: './cards/card-1.jpg', alt: '胡桃夹子与圣诞树冬夜插画' },
-  { id: 'snowy-post', art: './cards/card-2.jpg', alt: '雪夜红砖邮局小屋插画' },
-  { id: 'winter-window', art: './cards/card-3.jpg', alt: '霜蓝冬夜暖灯橱窗插画' },
-  { id: 'polar-bear', art: './cards/card-4.jpg', alt: '雪夜北极熊与圣诞松插画' },
-];
+import { createScene as createCard3DScene } from './card3d/scene.js';
 
-function hashThemeIndex(seedText) {
-  let h = 0;
-  const s = String(seedText || '');
-  for (let i = 0; i < s.length; i++) {
-    h = (h * 31 + s.charCodeAt(i)) | 0;
-  }
-  return Math.abs(h) % POSTCARD_THEMES.length;
-}
+const ORBIT_PER_PX = { yaw: 0.0065, pitch: 0.005 };
+const TAP_MAX_MS = 600;
 
 function formatCardDate(ms) {
   const d = new Date(ms || Date.now());
@@ -24,13 +13,24 @@ function padTwo(num) {
   return String(num).padStart(2, '0');
 }
 
+function toCardPayload(wish) {
+  return {
+    title: '冬夜星邮',
+    greeting: '致冬夜里的你：',
+    message: wish.text || '',
+    signature: wish.author || '匿名旅人',
+    dateText: formatCardDate(wish.createdAtMs),
+    font: 'hand-zh',
+    ink: 'black',
+  };
+}
+
 /**
- * Interactive 3D folded Christmas greeting card (inspired by interactive-greeting-card-skill):
- * - Instant preloading of postcard artworks to eliminate switching flashes
- * - 320ms ghost-click protection after meteor tap opening
- * - Pointer-reactive 3D tilt + dynamic metallic gold-foil specular sheen
- * - Desktop bi-fold swing open & mobile 3D card flip
- * - Subtle ambient snow + gold sparkle particles on the stage canvas
+ * Interactive 3D Winter Greeting Card host powered by dongliang1993/3d-card-master:
+ * - Lazy-initializes the WebGL paper-cutout card on first open and pauses RAF when closed
+ * - Dynamically draws any wish from Supabase/localStorage onto the cotton paper insert sheet
+ * - Supports 360-degree inertia drag-orbit, pointer lamp gold-foil glint, hotspot taps,
+ *   portrait mobile auto-centering when unfolded, and an accessible flat fallback
  */
 export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onChime }) {
   if (!modalEl) {
@@ -45,27 +45,16 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
     };
   }
 
-  // Preload all 4 postcard artworks immediately so switching cards never flashes stale frames
-  POSTCARD_THEMES.forEach((theme) => {
-    const pre = new Image();
-    pre.src = theme.art;
-  });
-
   const backdropEl = modalEl.querySelector('.wish-card-backdrop');
-  const stageEl = modalEl.querySelector('.gcard-stage');
-  const bookEl = modalEl.querySelector('.gcard-book');
-  const coverFrontEl = modalEl.querySelector('.gcard-cover-front');
-  const fxCanvas = modalEl.querySelector('#card-fx-canvas');
-  const fxCtx = fxCanvas ? fxCanvas.getContext('2d') : null;
+  const stageEl = modalEl.querySelector('#card3d-stage');
+  const canvasEl = modalEl.querySelector('#card3d-canvas');
+  const loadingEl = modalEl.querySelector('#card3d-loading');
+  const hintEl = modalEl.querySelector('#card3d-hint');
 
-  const coverArtEl = modalEl.querySelector('#wish-card-cover-art');
-  const insideArtEl = modalEl.querySelector('#wish-card-inside-art');
-  const coverFromEl = modalEl.querySelector('#wish-card-cover-from');
+  const fallbackEl = modalEl.querySelector('#gcard-flat-fallback');
   const textEl = modalEl.querySelector('#wish-card-text');
   const authorEl = modalEl.querySelector('#wish-card-author');
   const timeEl = modalEl.querySelector('#wish-card-time');
-  const mobileAuthorEl = modalEl.querySelector('#wish-card-mobile-author');
-  const mobileTimeEl = modalEl.querySelector('#wish-card-mobile-time');
 
   const indexEl = modalEl.querySelector('#wish-card-index');
   const prevBtn = modalEl.querySelector('#btn-card-prev');
@@ -77,225 +66,43 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
   const reducedMotionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
   const coarsePointerQuery = window.matchMedia?.('(pointer: coarse)');
 
+  if (coarsePointerQuery?.matches && hintEl) {
+    hintEl.textContent = '轻点卡片翻开 · 单指拖拽欣赏立体纸雕与烫金';
+  }
+
   let wishes = [];
   let activeIndex = -1;
+  let currentWish = null;
   let isOpenState = false;
   let isFoldOpen = false;
   let openedAtMs = 0;
 
-  let rafId = null;
-  let lastFrameMs = 0;
-  let currentRx = 0;
-  let currentRy = 0;
-  let targetRx = 0;
-  let targetRy = 0;
-  let foilX = 50;
-  let foilY = 40;
-  let foilOpacity = 0.22;
-  let targetFoilOpacity = 0.22;
-  let isPointerActive = false;
-  let isTouchDragging = false;
-  let touchDownX = 0;
-  let touchDownY = 0;
-  let touchDragMoved = false;
-  let suppressNextCoverClick = false;
-
-  // Lightweight snow + sparkle particle list inside .gcard-stage
-  const particles = [];
-  function ensureFxCanvasSize() {
-    if (!fxCanvas || !stageEl) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.max(1, stageEl.clientWidth);
-    const h = Math.max(1, stageEl.clientHeight);
-    if (fxCanvas.width !== Math.round(w * dpr) || fxCanvas.height !== Math.round(h * dpr)) {
-      fxCanvas.width = Math.round(w * dpr);
-      fxCanvas.height = Math.round(h * dpr);
-    }
-    if (particles.length === 0) {
-      for (let i = 0; i < 28; i++) {
-        particles.push({
-          kind: i % 3 === 0 ? 'gold' : 'snow',
-          x: Math.random(),
-          y: Math.random(),
-          r: 1.1 + Math.random() * 1.9,
-          vx: (Math.random() - 0.5) * 0.015,
-          vy: 0.02 + Math.random() * 0.032,
-          phase: Math.random() * Math.PI * 2,
-          life: -1,
-        });
-      }
-    }
-  }
-
-  function burstSparkles() {
-    if (!fxCanvas || reducedMotionQuery?.matches) return;
-    for (let i = 0; i < 16; i++) {
-      const angle = (i / 16) * Math.PI * 2 + Math.random() * 0.25;
-      const speed = 0.08 + Math.random() * 0.16;
-      particles.push({
-        kind: 'burst',
-        x: 0.5,
-        y: 0.48,
-        r: 1.5 + Math.random() * 2.1,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 0.03,
-        phase: Math.random() * Math.PI * 2,
-        life: 0.85 + Math.random() * 0.45,
-        maxLife: 1.3,
-      });
-    }
-  }
-
-  function tickAnimation(nowMs) {
-    if (!isOpenState) {
-      rafId = null;
-      return;
-    }
-    const dt = Math.min(0.05, lastFrameMs ? (nowMs - lastFrameMs) / 1000 : 0.016);
-    lastFrameMs = nowMs;
-
-    const reduceMotion = Boolean(reducedMotionQuery?.matches);
-    const isTouchDevice = Boolean(coarsePointerQuery?.matches) || window.innerWidth <= 768;
-    const t = nowMs * 0.001;
-
-    let desiredRx = targetRx;
-    let desiredRy = targetRy;
-    let desiredFoilX = foilX;
-    let desiredFoilY = foilY;
-    let desiredFoilOp = targetFoilOpacity;
-
-    if (!isPointerActive && isTouchDevice && !reduceMotion) {
-      desiredRx = Math.sin(t * 0.95) * 3.6;
-      desiredRy = Math.cos(t * 0.72) * 5.2;
-      desiredFoilX = 50 + Math.cos(t * 0.85) * 24;
-      desiredFoilY = 44 + Math.sin(t * 0.65) * 18;
-      desiredFoilOp = 0.38;
-    }
-
-    const lerpRate = isTouchDragging ? 0.35 : Math.min(1, dt * 10);
-    currentRx += (desiredRx - currentRx) * lerpRate;
-    currentRy += (desiredRy - currentRy) * lerpRate;
-    foilX += (desiredFoilX - foilX) * lerpRate;
-    foilY += (desiredFoilY - foilY) * lerpRate;
-    foilOpacity += (desiredFoilOp - foilOpacity) * lerpRate;
-
-    if (bookEl) {
-      if (reduceMotion) {
-        bookEl.style.setProperty('--tilt-x', '0deg');
-        bookEl.style.setProperty('--tilt-y', '0deg');
-      } else {
-        bookEl.style.setProperty('--tilt-x', `${currentRx.toFixed(2)}deg`);
-        bookEl.style.setProperty('--tilt-y', `${currentRy.toFixed(2)}deg`);
-      }
-      bookEl.style.setProperty('--foil-x', `${foilX.toFixed(1)}%`);
-      bookEl.style.setProperty('--foil-y', `${foilY.toFixed(1)}%`);
-      bookEl.style.setProperty('--foil-angle', `${Math.round(118 + currentRy * 2.2)}deg`);
-      bookEl.style.setProperty('--foil-opacity', foilOpacity.toFixed(2));
-    }
-
-    if (fxCtx && fxCanvas) {
-      ensureFxCanvasSize();
-      const cw = fxCanvas.width;
-      const ch = fxCanvas.height;
-      fxCtx.clearRect(0, 0, cw, ch);
-
-      if (!reduceMotion) {
-        const dpr = cw / Math.max(1, stageEl?.clientWidth || cw);
-        for (let i = particles.length - 1; i >= 0; i--) {
-          const p = particles[i];
-          if (p.kind === 'burst') {
-            p.life -= dt;
-            if (p.life <= 0) {
-              particles.splice(i, 1);
-              continue;
-            }
-            p.x += p.vx * dt;
-            p.y += p.vy * dt;
-            p.vy += 0.08 * dt;
-            const alpha = Math.max(0, p.life / (p.maxLife || 1));
-            fxCtx.fillStyle = `rgba(255, 224, 152, ${(alpha * 0.92).toFixed(2)})`;
-            fxCtx.beginPath();
-            fxCtx.arc(p.x * cw, p.y * ch, p.r * dpr, 0, Math.PI * 2);
-            fxCtx.fill();
-            continue;
-          }
-
-          p.x += (p.vx + Math.sin(nowMs * 0.001 + p.phase) * 0.008) * dt;
-          p.y += p.vy * dt;
-          if (p.y > 1.04) {
-            p.y = -0.04;
-            p.x = Math.random();
-          }
-          if (p.x < -0.04) p.x = 1.04;
-          if (p.x > 1.04) p.x = -0.04;
-
-          const twinkle = 0.45 + 0.4 * Math.sin(nowMs * 0.003 + p.phase);
-          fxCtx.fillStyle =
-            p.kind === 'gold'
-              ? `rgba(246, 212, 138, ${twinkle.toFixed(2)})`
-              : `rgba(255, 250, 242, ${(twinkle * 0.72).toFixed(2)})`;
-          fxCtx.beginPath();
-          fxCtx.arc(p.x * cw, p.y * ch, p.r * dpr, 0, Math.PI * 2);
-          fxCtx.fill();
-        }
-      }
-    }
-
-    rafId = window.requestAnimationFrame(tickAnimation);
-  }
-
-  function startAnimation() {
-    if (rafId !== null) return;
-    lastFrameMs = performance.now();
-    ensureFxCanvasSize();
-    rafId = window.requestAnimationFrame(tickAnimation);
-  }
-
-  function stopAnimation() {
-    if (rafId !== null) {
-      window.cancelAnimationFrame(rafId);
-      rafId = null;
-    }
-    targetRx = 0;
-    targetRy = 0;
-    currentRx = 0;
-    currentRy = 0;
-  }
+  let cardScene = null;
+  let sceneInitPromise = null;
+  let sceneFailed = false;
+  let sceneBuildSeq = 0;
 
   function isWithinOpenGuard() {
     return performance.now() - openedAtMs < 320;
   }
 
   function syncFoldUI() {
-    bookEl?.classList.toggle('is-unfolded', isFoldOpen);
     if (foldBtn) {
-      foldBtn.textContent = isFoldOpen ? '合上封面' : '拆开贺卡';
+      foldBtn.textContent = isFoldOpen ? '合上封面' : '翻开贺卡';
+    }
+    if (fallbackEl) {
+      fallbackEl.dataset.open = String(isFoldOpen);
     }
   }
 
-  function renderWish(wish, index) {
-    const theme = POSTCARD_THEMES[hashThemeIndex(wish.id || wish.text)];
-    if (bookEl) {
-      bookEl.dataset.theme = theme.id;
-    }
-    if (coverArtEl) {
-      coverArtEl.src = theme.art;
-      coverArtEl.alt = theme.alt;
-    }
-    if (insideArtEl) {
-      insideArtEl.src = theme.art;
-      insideArtEl.alt = theme.alt;
-    }
-
+  function updateMetadata(wish, index) {
+    currentWish = wish;
     const authorName = wish.author || '匿名旅人';
     const dateLabel = formatCardDate(wish.createdAtMs);
 
-    if (coverFromEl) coverFromEl.textContent = `From ${authorName}`;
-    if (textEl) textEl.textContent = wish.text;
-    if (authorEl) authorEl.textContent = authorName;
+    if (textEl) textEl.textContent = wish.text || '';
+    if (authorEl) authorEl.textContent = `— ${authorName}`;
     if (timeEl) timeEl.textContent = dateLabel;
-    if (mobileAuthorEl) mobileAuthorEl.textContent = authorName;
-    if (mobileTimeEl) mobileTimeEl.textContent = dateLabel;
 
     const total = Math.max(1, wishes.length);
     const displayIdx = index >= 0 ? index + 1 : 1;
@@ -310,7 +117,44 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
     }
   }
 
-  function open(wishOrIndex) {
+  async function ensureScene(initialCardData) {
+    if (cardScene) {
+      cardScene.setActive(true);
+      await cardScene.updateCard(initialCardData);
+      return cardScene;
+    }
+    if (sceneFailed || !canvasEl) {
+      if (fallbackEl) fallbackEl.hidden = false;
+      if (loadingEl) loadingEl.hidden = true;
+      return null;
+    }
+    if (!sceneInitPromise) {
+      if (loadingEl) loadingEl.hidden = false;
+      sceneInitPromise = createCard3DScene(canvasEl, initialCardData)
+        .then((instance) => {
+          cardScene = instance;
+          if (loadingEl) loadingEl.hidden = true;
+          if (fallbackEl) fallbackEl.hidden = true;
+          if (!isOpenState) {
+            cardScene.setActive(false);
+          }
+          return instance;
+        })
+        .catch((err) => {
+          console.warn('[GreetingCard3D]', err);
+          sceneFailed = true;
+          if (loadingEl) loadingEl.hidden = true;
+          if (fallbackEl) fallbackEl.hidden = false;
+          return null;
+        })
+        .finally(() => {
+          sceneInitPromise = null;
+        });
+    }
+    return sceneInitPromise;
+  }
+
+  async function open(wishOrIndex) {
     let wish = null;
     let index = -1;
 
@@ -330,13 +174,14 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
     const wasClosed = !isOpenState;
     activeIndex = index;
     isOpenState = true;
+    const mySeq = ++sceneBuildSeq;
 
     if (wasClosed) {
       openedAtMs = performance.now();
       isFoldOpen = false;
     }
 
-    renderWish(wish, index);
+    updateMetadata(wish, index);
     syncFoldUI();
 
     if (wasClosed) {
@@ -344,8 +189,19 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
       modalEl.setAttribute('aria-hidden', 'false');
       onOpenChange?.(true);
       onChime?.();
-      startAnimation();
     }
+
+    const payload = toCardPayload(wish);
+    const instance = await ensureScene(payload);
+    if (!instance || mySeq !== sceneBuildSeq || !isOpenState) return;
+
+    if (currentWish && currentWish !== wish) return;
+    await instance.updateCard(payload);
+    if (wasClosed) {
+      instance.resetView();
+    }
+    instance.setActive(true);
+    instance.setOpen(isFoldOpen);
   }
 
   function toggleFold(forceState) {
@@ -354,8 +210,8 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
     if (next === isFoldOpen) return;
     isFoldOpen = next;
     syncFoldUI();
+    cardScene?.setOpen(isFoldOpen);
     if (isFoldOpen) {
-      burstSparkles();
       onChime?.();
     }
   }
@@ -374,85 +230,130 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
     isFoldOpen = false;
     activeIndex = -1;
     syncFoldUI();
+    cardScene?.setOpen(false);
+    cardScene?.setPointer(0, 0, false, 0, 0);
+    cardScene?.setActive(false);
     modalEl.classList.remove('is-open');
     modalEl.setAttribute('aria-hidden', 'true');
-    stopAnimation();
     onOpenChange?.(false);
   }
 
-  function applyTiltFromClientPoint(clientX, clientY, maxRx, maxRy, foilOp) {
-    if (!bookEl) return;
-    const rect = bookEl.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
+  // Interactive 3D pointer/touch orbit, pointer lamp & tap-to-open controls
+  let dragState = null;
+  let lastX = 0;
+  let lastY = 0;
+  let lastT = 0;
+  let vx = 0;
+  let vy = 0;
 
-    const nx = Math.max(-1, Math.min(1, ((clientX - rect.left) / rect.width) * 2 - 1));
-    const ny = Math.max(-1, Math.min(1, ((clientY - rect.top) / rect.height) * 2 - 1));
+  function onStagePointerDown(event) {
+    if (!isOpenState || !event.isPrimary) return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
 
-    targetRx = -ny * maxRx;
-    targetRy = nx * maxRy;
-    foilX = (nx * 0.5 + 0.5) * 100;
-    foilY = (ny * 0.5 + 0.5) * 100;
-    targetFoilOpacity = foilOp;
+    const base = cardScene?.getOrbit ? cardScene.getOrbit() : { x: 0, y: 0 };
+    dragState = {
+      pointerType: event.pointerType,
+      x0: event.clientX,
+      y0: event.clientY,
+      t0: performance.now(),
+      moved: 0,
+      baseX: base.x,
+      baseY: base.y,
+    };
+    lastX = event.clientX;
+    lastY = event.clientY;
+    lastT = dragState.t0;
+    vx = 0;
+    vy = 0;
+    stageEl?.setPointerCapture?.(event.pointerId);
   }
 
-  function handlePointerDown(event) {
-    if (!isOpenState || reducedMotionQuery?.matches || event.pointerType !== 'touch') return;
-    isTouchDragging = true;
-    isPointerActive = true;
-    touchDownX = event.clientX;
-    touchDownY = event.clientY;
-    touchDragMoved = false;
-    suppressNextCoverClick = false;
-    bookEl?.classList.add('is-dragging');
-    applyTiltFromClientPoint(event.clientX, event.clientY, 12, 14, 0.62);
-  }
+  function onStagePointerMove(event) {
+    if (!isOpenState) return;
+    const now = performance.now();
+    const dt = Math.max(0.004, (now - lastT) / 1000);
+    const dxStep = event.clientX - lastX;
+    const dyStep = event.clientY - lastY;
+    vx = vx * 0.4 + (dxStep / dt) * 0.6;
+    vy = vy * 0.4 + (dyStep / dt) * 0.6;
+    lastX = event.clientX;
+    lastY = event.clientY;
+    lastT = now;
 
-  function handlePointerMove(event) {
-    if (!isOpenState || reducedMotionQuery?.matches || !bookEl) return;
-
-    if (event.pointerType === 'touch') {
-      if (!isTouchDragging) return;
-      if (Math.hypot(event.clientX - touchDownX, event.clientY - touchDownY) > 12) {
-        touchDragMoved = true;
+    if (dragState) {
+      dragState.moved = Math.max(
+        dragState.moved,
+        Math.hypot(event.clientX - dragState.x0, event.clientY - dragState.y0)
+      );
+      const tapPx = dragState.pointerType === 'touch' ? 9 : 7;
+      if (!reducedMotionQuery?.matches && dragState.moved >= tapPx) {
+        const dx = event.clientX - dragState.x0;
+        const dy = event.clientY - dragState.y0;
+        cardScene?.setOrbit(
+          dragState.baseX + dy * ORBIT_PER_PX.pitch,
+          dragState.baseY + dx * ORBIT_PER_PX.yaw,
+          true
+        );
       }
-      applyTiltFromClientPoint(event.clientX, event.clientY, 12, 14, 0.62);
+      if (!reducedMotionQuery?.matches && !isFoldOpen) {
+        cardScene?.setPointer(event.clientX, event.clientY, true, vx, vy);
+      }
       return;
     }
 
-    isPointerActive = true;
-    applyTiltFromClientPoint(event.clientX, event.clientY, 7.5, 9.5, 0.52);
+    if (event.pointerType !== 'mouse' || reducedMotionQuery?.matches || isFoldOpen) return;
+    cardScene?.setPointer(event.clientX, event.clientY, true, vx, vy);
   }
 
-  function handlePointerUp(event) {
-    if (event.pointerType === 'touch' && isTouchDragging) {
-      if (touchDragMoved) {
-        suppressNextCoverClick = true;
+  function onStagePointerUp(event) {
+    if (!dragState) return;
+    const heldMs = performance.now() - dragState.t0;
+    const tapPx = dragState.pointerType === 'touch' ? 9 : 7;
+    const isTap = dragState.moved < tapPx && heldMs < TAP_MAX_MS;
+    dragState = null;
+
+    if (event.pointerType !== 'mouse' || isFoldOpen) {
+      cardScene?.setPointer(0, 0, false, 0, 0);
+    }
+
+    if (isTap) {
+      if (isWithinOpenGuard()) return;
+      if (!cardScene || sceneFailed) {
+        toggleFold();
+        return;
       }
-      isTouchDragging = false;
-      isPointerActive = false;
-      bookEl?.classList.remove('is-dragging');
-      targetRx = 0;
-      targetRy = 0;
-      targetFoilOpacity = 0.28;
+      if (!isFoldOpen && cardScene.tapAt?.(event.clientX, event.clientY)) {
+        onChime?.();
+        return;
+      }
+      const onCard = cardScene.hitCard ? cardScene.hitCard(event.clientX, event.clientY) : true;
+      if (onCard) {
+        toggleFold();
+      } else {
+        close();
+      }
+    } else if (!reducedMotionQuery?.matches) {
+      cardScene?.releaseOrbit(vx, vy);
     }
   }
 
-  function handlePointerLeave() {
-    if (isTouchDragging) return;
-    isPointerActive = false;
-    targetRx = 0;
-    targetRy = 0;
-    foilX = 50;
-    foilY = 40;
-    targetFoilOpacity = 0.22;
+  function onStagePointerCancel() {
+    dragState = null;
+    cardScene?.releaseOrbit(0, 0);
+    cardScene?.setPointer(0, 0, false, 0, 0);
   }
 
-  bookEl?.addEventListener('pointerdown', handlePointerDown);
-  stageEl?.addEventListener('pointermove', handlePointerMove);
-  window.addEventListener('pointerup', handlePointerUp);
-  window.addEventListener('pointercancel', handlePointerUp);
-  stageEl?.addEventListener('pointerleave', handlePointerLeave);
-  window.addEventListener('resize', ensureFxCanvasSize);
+  function onStagePointerLeave() {
+    if (!dragState) {
+      cardScene?.setPointer(0, 0, false, 0, 0);
+    }
+  }
+
+  stageEl?.addEventListener('pointerdown', onStagePointerDown);
+  stageEl?.addEventListener('pointermove', onStagePointerMove);
+  stageEl?.addEventListener('pointerup', onStagePointerUp);
+  stageEl?.addEventListener('pointercancel', onStagePointerCancel);
+  stageEl?.addEventListener('pointerleave', onStagePointerLeave);
 
   backdropEl?.addEventListener('click', () => {
     if (isWithinOpenGuard()) return;
@@ -462,15 +363,6 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
   closeBtn?.addEventListener('click', () => {
     if (isWithinOpenGuard()) return;
     close();
-  });
-
-  coverFrontEl?.addEventListener('click', () => {
-    if (suppressNextCoverClick) {
-      suppressNextCoverClick = false;
-      return;
-    }
-    if (isWithinOpenGuard()) return;
-    toggleFold(true);
   });
 
   foldBtn?.addEventListener('click', () => {
@@ -497,18 +389,20 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
   function setWishes(list) {
     wishes = Array.isArray(list) ? list : [];
     if (isOpenState && activeIndex >= 0 && activeIndex < wishes.length) {
-      renderWish(wishes[activeIndex], activeIndex);
+      const nextWish = wishes[activeIndex];
+      updateMetadata(nextWish, activeIndex);
+      cardScene?.updateCard(toCardPayload(nextWish));
     }
   }
 
   function dispose() {
-    stopAnimation();
-    bookEl?.removeEventListener('pointerdown', handlePointerDown);
-    stageEl?.removeEventListener('pointermove', handlePointerMove);
-    window.removeEventListener('pointerup', handlePointerUp);
-    window.removeEventListener('pointercancel', handlePointerUp);
-    stageEl?.removeEventListener('pointerleave', handlePointerLeave);
-    window.removeEventListener('resize', ensureFxCanvasSize);
+    stageEl?.removeEventListener('pointerdown', onStagePointerDown);
+    stageEl?.removeEventListener('pointermove', onStagePointerMove);
+    stageEl?.removeEventListener('pointerup', onStagePointerUp);
+    stageEl?.removeEventListener('pointercancel', onStagePointerCancel);
+    stageEl?.removeEventListener('pointerleave', onStagePointerLeave);
+    cardScene?.dispose();
+    cardScene = null;
   }
 
   return {

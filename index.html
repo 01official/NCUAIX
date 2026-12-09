@@ -338,118 +338,30 @@
     >
       <div class="wish-card-backdrop" aria-hidden="true"></div>
 
-      <div class="gcard-stage">
-        <canvas id="card-fx-canvas" class="gcard-fx-canvas" aria-hidden="true"></canvas>
+      <div class="card3d-shell">
+        <span id="wish-card-title" class="sr-only">冬夜星邮 3D 纸雕贺卡</span>
+        <div id="card3d-stage" class="card3d-stage">
+          <canvas id="card3d-canvas" class="card3d-canvas"></canvas>
+          <div id="card3d-loading" class="card3d-loading">正在展开冬夜纸雕贺卡…</div>
 
-        <article class="gcard-book" data-theme="crimson-tree">
-          <!-- Inside Right Page (visible when unfolded on desktop, or flipped on mobile) -->
-          <div class="gcard-base postcard-mat">
-            <div class="postcard-sheet-wrap">
-              <div class="postcard-sheet">
-                <div class="postcard-header-row">
-                  <div class="postcard-left-top">
-                    <div class="postcard-label">POSTCARD</div>
-                    <div class="postcode-boxes" aria-hidden="true">
-                      <span></span><span></span><span></span><span></span><span></span><span></span>
-                    </div>
-                  </div>
-                  <div class="postcard-stamps" aria-hidden="true">
-                    <svg class="postcard-cancel" viewBox="0 0 84 44" fill="none">
-                      <circle cx="22" cy="22" r="15" stroke="currentColor" stroke-width="0.9" stroke-dasharray="2 1.5" />
-                      <circle cx="22" cy="22" r="10" stroke="currentColor" stroke-width="0.7" />
-                      <path d="M35 12C45 9 52 15 62 12C70 10 76 13 82 12" stroke="currentColor" stroke-width="0.9" />
-                      <path d="M35 20C45 17 52 23 62 20C70 18 76 21 82 20" stroke="currentColor" stroke-width="0.9" />
-                      <path d="M35 28C45 25 52 31 62 28C70 26 76 29 82 28" stroke="currentColor" stroke-width="0.9" />
-                    </svg>
-                    <div class="postage-stamp">
-                      <svg viewBox="0 0 36 42" fill="none" stroke="currentColor" stroke-width="1.2">
-                        <rect x="2" y="2" width="32" height="38" stroke-opacity="0.45" />
-                        <path d="M18 9L20.5 16L28 18.5L20.5 21L18 28L15.5 21L8 18.5L15.5 16Z" />
-                        <path d="M11 33H25" stroke-opacity="0.7" />
-                      </svg>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="postcard-message-area">
-                  <p id="wish-card-text" class="wish-card-text"></p>
-                </div>
-
-                <div class="postcard-mobile-signoff">
-                  <div class="postcard-from">
-                    <span class="postcard-from-label">From:</span>
-                    <span id="wish-card-mobile-author" class="wish-card-author"></span>
-                  </div>
-                  <time id="wish-card-mobile-time" class="wish-card-time"></time>
-                </div>
+          <article id="gcard-flat-fallback" class="gcard-flat-fallback" data-open="false" hidden>
+            <div class="flat-card-paper">
+              <div class="flat-card-kicker">Christmas Post · 冬夜星邮</div>
+              <div class="flat-card-greeting">致冬夜里的你：</div>
+              <p id="wish-card-text" class="flat-card-text"></p>
+              <div class="flat-card-signoff">
+                <span id="wish-card-author" class="flat-card-author"></span>
+                <time id="wish-card-time" class="flat-card-time"></time>
               </div>
             </div>
-          </div>
+          </article>
+        </div>
 
-          <!-- Foldable Cover Leaf (front cover + inner left gallery spread) -->
-          <div class="gcard-leaf">
-            <div class="gcard-face gcard-cover-front postcard-mat">
-              <div class="postcard-art-frame">
-                <img
-                  id="wish-card-cover-art"
-                  class="postcard-art-img"
-                  src="./cards/card-1.jpg"
-                  alt="冬夜圣诞插画"
-                />
-                <div class="gcard-foil" aria-hidden="true"></div>
-                <span id="wish-card-title" class="postcard-art-heading">Christmas Post</span>
-              </div>
+        <p id="card3d-hint" class="card3d-hint">
+          轻点卡片翻开 · 拖拽 360° 欣赏立体纸雕与烫金
+        </p>
 
-              <div class="gcard-cover-footer">
-                <div class="gcard-cover-from-wrap">
-                  <span id="wish-card-cover-from" class="gcard-cover-from">From 匿名旅人</span>
-                  <span class="gcard-cover-sub">冬夜星邮 · 轻点拆开</span>
-                </div>
-                <div class="gcard-wax-seal" aria-hidden="true">
-                  <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.15">
-                    <circle cx="20" cy="20" r="16" stroke-dasharray="2.5 2" />
-                    <path d="M20 8L22.3 17.7L32 20L22.3 22.3L20 32L17.7 22.3L8 20L17.7 17.7Z" />
-                  </svg>
-                </div>
-              </div>
-            </div>
-
-            <div class="gcard-face gcard-cover-inside postcard-mat">
-              <div class="gcard-inside-sheet">
-                <div class="gcard-inside-art-wrap">
-                  <img
-                    id="wish-card-inside-art"
-                    class="gcard-inside-art-img"
-                    src="./cards/card-1.jpg"
-                    alt="冬夜圣诞插画"
-                  />
-                </div>
-                <div class="gcard-inside-caption">Christmas Post</div>
-                <svg
-                  class="postcard-vignette"
-                  viewBox="0 0 88 52"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.1"
-                  aria-hidden="true"
-                >
-                  <path d="M44 6L46.4 13.4L54 15.8L46.4 18.2L44 25.6L41.6 18.2L34 15.8L41.6 13.4Z" />
-                  <path d="M18 39C26 31 35 28 44 32C53 28 62 31 70 39" />
-                  <path d="M31 44L44 26L57 44H31Z" />
-                </svg>
-                <div class="postcard-sign-meta">
-                  <div class="postcard-from">
-                    <span class="postcard-from-label">From:</span>
-                    <span id="wish-card-author" class="wish-card-author"></span>
-                  </div>
-                  <time id="wish-card-time" class="wish-card-time"></time>
-                </div>
-              </div>
-            </div>
-          </div>
-        </article>
-
-        <footer class="postcard-controls gcard-controls">
+        <footer class="gcard-controls">
           <div class="wish-card-nav">
             <span id="wish-card-index" class="wish-card-index">No. 01 / 01</span>
             <button id="btn-card-prev" class="card-nav-btn" type="button">上一张</button>
@@ -457,7 +369,7 @@
             <button id="btn-card-next" class="card-nav-btn" type="button">下一张</button>
           </div>
           <div class="wish-card-actions">
-            <button id="btn-card-fold" class="card-write-btn" type="button">拆开贺卡</button>
+            <button id="btn-card-fold" class="card-write-btn" type="button">翻开贺卡</button>
             <button id="btn-card-write" class="card-write-btn" type="button">我也写一张</button>
             <button id="btn-card-close" class="wish-card-close" type="button" aria-label="关闭贺卡">
               收起
