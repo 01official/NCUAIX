@@ -83,6 +83,22 @@ export function createChristmasTree() {
   };
 }
 
+function getTerrainHeight(x, z) {
+  const dist = Math.hypot(x, z);
+
+  // Keep immediate area around trunk/gifts flat & cozy; gently undulate outward drifts
+  const clearingBlend = THREE.MathUtils.smoothstep(dist, 2.6, 12.0);
+  const drift =
+    (Math.sin(x * 0.14 + z * 0.08) * 0.42 +
+      Math.cos(x * 0.07 - z * 0.16) * 0.35 +
+      Math.sin(dist * 0.22) * 0.22) *
+    clearingBlend;
+
+  // Gentle cozy mound right under the tree trunk
+  const mound = Math.exp(-(dist * dist) / 9.5) * 0.09;
+  return drift + mound - 0.04;
+}
+
 function createSnowTerrain() {
   const size = 140;
   const segments = 84;
@@ -93,19 +109,7 @@ function createSnowTerrain() {
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const z = pos.getZ(i);
-    const dist = Math.hypot(x, z);
-
-    // Keep immediate area around trunk/gifts flat & cozy; gently undulate outward drifts
-    const clearingBlend = THREE.MathUtils.smoothstep(dist, 2.6, 12.0);
-    const drift =
-      (Math.sin(x * 0.14 + z * 0.08) * 0.42 +
-        Math.cos(x * 0.07 - z * 0.16) * 0.35 +
-        Math.sin(dist * 0.22) * 0.22) *
-      clearingBlend;
-
-    // Gentle cozy mound right under the tree trunk
-    const mound = Math.exp(-(dist * dist) / 9.5) * 0.09;
-    pos.setY(i, drift + mound - 0.04);
+    pos.setY(i, getTerrainHeight(x, z));
   }
 
   geo.computeVertexNormals();
@@ -122,26 +126,135 @@ function createSnowTerrain() {
   return mesh;
 }
 
+/**
+ * Build a 5-tier scalloped Nordic spruce canopy geometry or matching upper-bough
+ * snow-mantle geometry so distant pines show organic layered silhouettes instead of crude cones.
+ */
+function buildDistantSpruceGeometry(isSnowCap = false) {
+  const tiers = [
+    { yBot: 0.62, yTop: 1.88, baseR: 1.14, phase: 0.2, skirtDrop: 0.17 },
+    { yBot: 1.36, yTop: 2.62, baseR: 0.95, phase: 1.35, skirtDrop: 0.15 },
+    { yBot: 2.08, yTop: 3.32, baseR: 0.77, phase: 2.5, skirtDrop: 0.12 },
+    { yBot: 2.75, yTop: 3.96, baseR: 0.58, phase: 3.65, skirtDrop: 0.095 },
+    { yBot: 3.36, yTop: 4.58, baseR: 0.38, phase: 4.8, skirtDrop: 0.068 },
+  ];
+
+  const radialSegs = 18;
+  const geos = [];
+
+  for (let tIdx = 0; tIdx < tiers.length; tIdx++) {
+    const spec = tiers[tIdx];
+    const spanY = spec.yTop - spec.yBot;
+    const widthScale = isSnowCap ? 1.02 : 1.0;
+
+    // Snow mantle drapes slightly above & outside the upper 72% of each bough slope
+    const profiles = isSnowCap
+      ? [
+          { rFrac: 0.02, yOff: spanY + 0.045, droopScale: 0 },
+          { rFrac: 0.36, yOff: spanY * 0.68 + 0.048, droopScale: 0.22 },
+          { rFrac: 0.66, yOff: spanY * 0.38 + 0.042, droopScale: 0.56 },
+          { rFrac: 0.84, yOff: spanY * 0.22 + 0.018, droopScale: 0.82 },
+          { rFrac: 0.62, yOff: spanY * 0.18, droopScale: 0.5 },
+        ]
+      : [
+          { rFrac: 0.016, yOff: spanY, droopScale: 0 },
+          { rFrac: 0.34, yOff: spanY * 0.68, droopScale: 0.16 },
+          { rFrac: 0.72, yOff: spanY * 0.32, droopScale: 0.55 },
+          { rFrac: 1.0, yOff: 0, droopScale: 1.0 },
+          { rFrac: 0.24, yOff: 0.14, droopScale: 0.15 },
+        ];
+
+    const positions = [];
+    const indices = [];
+
+    for (let rIdx = 0; rIdx < profiles.length; rIdx++) {
+      const p = profiles[rIdx];
+      for (let aIdx = 0; aIdx <= radialSegs; aIdx++) {
+        const aWrap = aIdx % radialSegs;
+        const theta = (aWrap / radialSegs) * Math.PI * 2;
+        const scallop =
+          1 +
+          0.22 * Math.cos(5 * theta + spec.phase) +
+          0.12 * Math.sin(9 * theta - spec.phase * 1.4);
+        const jitter =
+          rIdx > 0 && rIdx < profiles.length - 1
+            ? 0.036 * Math.sin(aWrap * 3.7 + tIdx * 2.1 + rIdx * 1.3)
+            : 0;
+        const radius =
+          spec.baseR * widthScale * p.rFrac * (rIdx === 0 ? 1 : scallop + jitter);
+        const droop =
+          spec.skirtDrop *
+          p.droopScale *
+          (0.6 + 0.4 * (0.5 + 0.5 * Math.cos(5 * theta + spec.phase)));
+
+        positions.push(
+          Math.cos(theta) * radius,
+          spec.yBot + p.yOff - droop,
+          Math.sin(theta) * radius,
+        );
+      }
+    }
+
+    const stride = radialSegs + 1;
+    for (let rIdx = 0; rIdx < profiles.length - 1; rIdx++) {
+      for (let aIdx = 0; aIdx < radialSegs; aIdx++) {
+        const a = rIdx * stride + aIdx;
+        const b = a + 1;
+        const c = (rIdx + 1) * stride + aIdx;
+        const d = c + 1;
+        // Outward-facing winding (ccw looking down + outside)
+        indices.push(a, b, c, b, d, c);
+      }
+    }
+
+    const tierGeo = new THREE.BufferGeometry();
+    tierGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    tierGeo.setIndex(indices);
+    tierGeo.computeVertexNormals();
+    geos.push(tierGeo);
+  }
+
+  const merged = mergeBufferGeometries(geos);
+  for (const g of geos) g.dispose();
+  return merged;
+}
+
 function createDistantForest() {
-  // Single clean 2-tier silhouette pine geometry
-  const lower = new THREE.ConeGeometry(1.0, 2.2, 7);
-  lower.translate(0, 1.1, 0);
-  const upper = new THREE.ConeGeometry(0.72, 1.85, 7);
-  upper.translate(0, 2.15, 0);
+  const group = new THREE.Group();
+  group.name = 'distant-forest';
 
-  const mergedGeo = mergeBufferGeometries([lower, upper]);
-  lower.dispose();
-  upper.dispose();
+  const isMobile =
+    window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth <= 768;
+  const count = isMobile ? 54 : 74;
 
-  const count = 46;
-  const mat = new THREE.MeshStandardMaterial({
-    color: 0x0b1622,
+  const trunkGeo = new THREE.CylinderGeometry(0.08, 0.16, 1.05, 8);
+  trunkGeo.translate(0, 0.525, 0);
+  const trunkMat = new THREE.MeshStandardMaterial({
+    color: 0x241913,
     roughness: 0.96,
     metalness: 0.0,
   });
 
-  const instanced = new THREE.InstancedMesh(mergedGeo, mat, count);
-  instanced.name = 'distant-pines';
+  const foliageGeo = buildDistantSpruceGeometry(false);
+  const foliageMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.93,
+    metalness: 0.02,
+  });
+
+  const snowCapGeo = buildDistantSpruceGeometry(true);
+  const snowCapMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.91,
+    metalness: 0.03,
+  });
+
+  const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, count);
+  trunks.name = 'distant-pines-trunks';
+  const foliage = new THREE.InstancedMesh(foliageGeo, foliageMat, count);
+  foliage.name = 'distant-pines-foliage';
+  const snowCaps = new THREE.InstancedMesh(snowCapGeo, snowCapMat, count);
+  snowCaps.name = 'distant-pines-snow';
 
   let seed = 4219;
   const rand = () => {
@@ -149,32 +262,66 @@ function createDistantForest() {
     return (seed - 1) / 2147483646;
   };
 
+  const groveCenters = [0.24, 1.08, 2.04, 2.9, 3.84, 4.72, 5.56];
+  const innerCount = Math.floor(count * 0.56);
+
   const dummy = new THREE.Object3D();
-  const color = new THREE.Color();
+  const foliageCol = new THREE.Color();
+  const snowCol = new THREE.Color();
+  const deepPine = new THREE.Color(0x0b1f18);
+  const midPine = new THREE.Color(0x163228);
+  const mistyPine = new THREE.Color(0x112532);
+  const snowShadow = new THREE.Color(0x88a0bd);
+  const snowHighlight = new THREE.Color(0xb6cadf);
 
   for (let i = 0; i < count; i++) {
-    const angle = (i / count) * Math.PI * 2 + (rand() - 0.5) * 0.14;
-    const radius = 18 + rand() * 24;
+    let angle;
+    let radius;
+    let hScale;
+
+    if (i < innerCount) {
+      const centerAngle = groveCenters[i % groveCenters.length];
+      angle = centerAngle + (rand() - 0.5) * 0.46;
+      radius = 14.5 + rand() * 10.0;
+      hScale = 0.9 + rand() * 0.85;
+    } else {
+      const outerIdx = i - innerCount;
+      const outerTotal = Math.max(1, count - innerCount);
+      angle = (outerIdx / outerTotal) * Math.PI * 2 + (rand() - 0.5) * 0.24;
+      radius = 25.5 + rand() * 20.5;
+      hScale = 1.45 + rand() * 1.25;
+    }
+
     const x = Math.cos(angle) * radius;
     const z = Math.sin(angle) * radius;
+    const terrainY = getTerrainHeight(x, z);
+    const wScale = hScale * (0.86 + rand() * 0.26);
 
-    const hScale = 1.2 + rand() * 2.1;
-    const wScale = hScale * (0.72 + rand() * 0.25);
-
-    dummy.position.set(x, -0.1, z);
-    dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+    dummy.position.set(x, terrainY - 0.08, z);
+    dummy.rotation.set((rand() - 0.5) * 0.08, rand() * Math.PI * 2, (rand() - 0.5) * 0.08);
     dummy.scale.set(wScale, hScale, wScale);
     dummy.updateMatrix();
-    instanced.setMatrixAt(i, dummy.matrix);
 
-    const shade = 0.78 + rand() * 0.35;
-    color.setRGB(0.045 * shade, 0.095 * shade, 0.135 * shade);
-    instanced.setColorAt(i, color);
+    trunks.setMatrixAt(i, dummy.matrix);
+    foliage.setMatrixAt(i, dummy.matrix);
+    snowCaps.setMatrixAt(i, dummy.matrix);
+
+    const distMix = THREE.MathUtils.clamp((radius - 14.5) / 31.5, 0, 1);
+    foliageCol.copy(deepPine).lerp(midPine, rand() * 0.72).lerp(mistyPine, distMix * 0.48);
+    foliage.setColorAt(i, foliageCol);
+
+    snowCol.copy(snowHighlight).lerp(snowShadow, distMix * 0.55 + rand() * 0.25);
+    snowCaps.setColorAt(i, snowCol);
   }
 
-  instanced.instanceMatrix.needsUpdate = true;
-  if (instanced.instanceColor) instanced.instanceColor.needsUpdate = true;
-  return instanced;
+  trunks.instanceMatrix.needsUpdate = true;
+  foliage.instanceMatrix.needsUpdate = true;
+  snowCaps.instanceMatrix.needsUpdate = true;
+  if (foliage.instanceColor) foliage.instanceColor.needsUpdate = true;
+  if (snowCaps.instanceColor) snowCaps.instanceColor.needsUpdate = true;
+
+  group.add(trunks, foliage, snowCaps);
+  return group;
 }
 
 /**
