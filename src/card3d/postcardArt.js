@@ -30,8 +30,33 @@ function makeRng(seedStart = 4219) {
   };
 }
 
-/** Fill canvas with cold-press textured cotton paper grain + soft radial tone. */
-export function fillCottonPaper(ctx, w, h, baseHex = '#fbf7ee', seed = 4219) {
+let cachedPaperGrainTile = null;
+
+function getPaperGrainTile() {
+  if (cachedPaperGrainTile) return cachedPaperGrainTile;
+  const size = 256;
+  const tile = document.createElement('canvas');
+  tile.width = size;
+  tile.height = size;
+  const tCtx = tile.getContext('2d');
+  if (tCtx) {
+    const rand = makeRng(4219);
+    for (let i = 0; i < 1400; i += 1) {
+      const x = rand() * size;
+      const y = rand() * size;
+      const r = 0.65 + rand() * 1.45;
+      tCtx.fillStyle = rand() > 0.48 ? 'rgba(255,255,255,0.22)' : 'rgba(116,96,76,0.068)';
+      tCtx.beginPath();
+      tCtx.arc(x, y, r, 0, Math.PI * 2);
+      tCtx.fill();
+    }
+  }
+  cachedPaperGrainTile = tile;
+  return tile;
+}
+
+/** Fill canvas with fast tileable cold-press cotton paper grain + soft radial tone. */
+export function fillCottonPaper(ctx, w, h, baseHex = '#fbf7ee') {
   ctx.fillStyle = baseHex;
   ctx.fillRect(0, 0, w, h);
 
@@ -41,16 +66,10 @@ export function fillCottonPaper(ctx, w, h, baseHex = '#fbf7ee', seed = 4219) {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
 
-  const rand = makeRng(seed);
-  const dots = Math.min(11000, Math.round((8500 * w * h) / (940 * 1316)));
-  for (let i = 0; i < dots; i += 1) {
-    const x = rand() * w;
-    const y = rand() * h;
-    const r = 0.65 + rand() * 1.45;
-    ctx.fillStyle = rand() > 0.48 ? 'rgba(255,255,255,0.22)' : 'rgba(116,96,76,0.065)';
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
+  const pattern = ctx.createPattern(getPaperGrainTile(), 'repeat');
+  if (pattern) {
+    ctx.fillStyle = pattern;
+    ctx.fillRect(0, 0, w, h);
   }
 }
 
@@ -554,29 +573,42 @@ function drawPostmark(ctx, cx, cy, r, angleRad, label = 'WINTER POST · DEC 25')
 }
 
 /**
- * Convert a cover height/foil mask + plate frame bevel into PBR normal & surface maps.
+ * Convert a cover height/foil mask + plate frame bevel into half-resolution PBR
+ * normal & surface maps (4x faster CPU generation, crisp bilinear foil shimmer).
  */
 function buildCoverPBRMaps(foilMaskCanvas, plateBox) {
-  const w = COVER_W;
-  const h = COVER_H;
+  const scale = 0.5;
+  const w = Math.round(COVER_W * scale);
+  const h = Math.round(COVER_H * scale);
 
-  // Add subtle raised bevel along plate frame border on the mask for embossing depth
+  // Add subtle raised bevel along plate frame border on the full-res mask first
   const mCtx = foilMaskCanvas.getContext('2d');
-  const [px, py, pw, ph] = plateBox;
+  const [pxFull, pyFull, pwFull, phFull] = plateBox;
   mCtx.strokeStyle = '#ffffff';
   mCtx.lineWidth = 4;
-  mCtx.strokeRect(px - 8, py - 8, pw + 16, ph + 16);
+  mCtx.strokeRect(pxFull - 8, pyFull - 8, pwFull + 16, phFull + 16);
 
-  // Soft bevel blur for smooth Sobel normals on foil lettering & border
+  const px = pxFull * scale;
+  const py = pyFull * scale;
+  const pw = pwFull * scale;
+  const ph = phFull * scale;
+
+  // Downsampled crisp mask + soft bevel blur for smooth Sobel normals
+  const downCanvas = document.createElement('canvas');
+  downCanvas.width = w;
+  downCanvas.height = h;
+  const dCtx = downCanvas.getContext('2d');
+  dCtx.drawImage(foilMaskCanvas, 0, 0, w, h);
+
   const blurCanvas = document.createElement('canvas');
   blurCanvas.width = w;
   blurCanvas.height = h;
   const bCtx = blurCanvas.getContext('2d');
-  bCtx.filter = 'blur(1.2px)';
-  bCtx.drawImage(foilMaskCanvas, 0, 0);
+  bCtx.filter = 'blur(0.9px)';
+  bCtx.drawImage(downCanvas, 0, 0);
   bCtx.filter = 'none';
 
-  const maskData = foilMaskCanvas.getContext('2d').getImageData(0, 0, w, h).data;
+  const maskData = dCtx.getImageData(0, 0, w, h).data;
   const heightData = bCtx.getImageData(0, 0, w, h).data;
 
   const normalCanvas = document.createElement('canvas');
@@ -604,7 +636,7 @@ function buildCoverPBRMaps(foilMaskCanvas, plateBox) {
       const inPlate = x >= px && x <= px + pw && y >= py && y <= py + ph;
 
       // Subtle paper fiber height noise blended with embossed foil relief
-      const tooth = Math.sin(x * 0.85) * Math.cos(y * 0.75) * 0.045;
+      const tooth = Math.sin(x * 1.45) * Math.cos(y * 1.25) * 0.045;
       const dx = (atH(x + 1, y) - atH(x - 1, y)) * 2.4 + tooth;
       const dy = (atH(x, y + 1) - atH(x, y - 1)) * 2.4 + tooth;
       const inv = 1 / Math.sqrt(dx * dx + dy * dy + 1);

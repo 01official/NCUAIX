@@ -1048,3 +1048,13 @@ function animate() {
 }
 
 animate();
+
+// Quietly prewarm the 3D greeting card engine while browser is idle after initial render
+window.setTimeout(() => {
+  const run = () => greetingCard.prewarm(currentWishes[0]);
+  if (typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(run, { timeout: 2500 });
+  } else {
+    run();
+  }
+}, 2200);

@@ -39,10 +39,7 @@ import {
   HINGE_SPRING_REDUCED,
 } from "./motion.js";
 import {
-  STUDIO_BG_HEX,
-  createInsideLeftCanvas,
   createInsideRightBaseCanvas,
-  createBackCanvas,
   createSnowfallCanvas,
   createSnowMaskCanvas,
   createCardShadowTexture,
@@ -282,7 +279,7 @@ export async function createScene(canvas, card) {
   center.add(hoverLamp);
 
   const paperNormalTex = makeTexture(
-    pixelsToCanvas(buildPaperNormalTile(512, 24)),
+    pixelsToCanvas(buildPaperNormalTile(256, 16)),
     maxAnisotropy,
     false,
   );
@@ -375,97 +372,24 @@ export async function createScene(canvas, card) {
   shadowPlane.position.set(CARD_SHADOW_OFFSET.x, CARD_SHADOW_OFFSET.y, CARD_SHADOW_OFFSET.z);
   outer.add(shadowPlane);
 
-  /* Load layout.json + art + optional baked relief maps. */
-  const layout = await loadJSON("./card-art/layout.json");
-  const coverW = (layout.size && layout.size[0]) || 940;
-  const coverH = (layout.size && layout.size[1]) || 1316;
+  const coverW = COVER_W;
+  const coverH = COVER_H;
   moverShader.setSize(coverW, coverH);
-
-  const winterEffects = layout.winterEffects !== false;
-  let bakedByName = null;
-  if (layout.baked !== false) {
-    try {
-      const manifest = await loadJSON("./card-art/baked/manifest.json");
-      bakedByName = new Map(manifest.entries.map((e) => [e.name, e]));
-    } catch {
-      bakedByName = null;
-    }
-  }
-  const baked = (name) => {
-    const entry = bakedByName && bakedByName.get(name);
-    if (!entry) return Promise.resolve(null);
-    return loadImage(`./card-art/baked/${entry.normal}`).then((normal) =>
-      loadImage(`./card-art/baked/${entry.surface}`).then((surface) => ({ normal, surface })),
-    );
+  const zeroMoverUniforms = {
+    count: 0,
+    pivot: new Array(MAX_MOVERS * 4).fill(0),
+    geo: new Array(MAX_MOVERS * 4).fill(0),
+    pose: new Array(MAX_MOVERS * 4).fill(0),
   };
+  moverShader.setMovers(zeroMoverUniforms);
 
-  const baseImg = await loadImage(layout.base);
-  const coverReliefImgs = await baked("base");
-  const itemImages = await Promise.all(
-    (layout.items || []).map(async (it) => {
-      const img = await loadImage(it.src);
-      const reliefImgs = await baked(`layer-${it.id}`);
-      return { spec: it, img, reliefImgs };
-    }),
-  );
+  let disposed = false;
+  let currentBend = 0;
+  let currentProgress = 0;
 
-  let coverReliefOwned = [];
   const initialEdition = getEditionById(card?.editionId);
   let activeEdition = initialEdition;
-
-  const moonlightCoverMap = makeTexture(baseImg, maxAnisotropy);
-  const moonlightCoverRelief = coverReliefImgs
-    ? surfaceTextures(coverReliefImgs.normal, coverReliefImgs.surface, maxAnisotropy)
-    : null;
-  if (moonlightCoverRelief) {
-    coverReliefOwned = [moonlightCoverRelief.normal, moonlightCoverRelief.surface];
-  }
-
-  /* Inside pages + back motif defaults (preserved for Moonlight papercut edition). */
-  const motifImg =
-    layout.motifs && layout.motifs[0] ? await loadImage(layout.motifs[0].src) : null;
-  const backLine =
-    layout.backLine !== undefined
-      ? layout.backLine
-      : winterEffects
-        ? "Warm Wishes · Christmas Card"
-        : (card && card.title) || "Warm Wishes";
-  let moonlightInsideLeftMap;
-  let moonlightBackMap;
-  if (motifImg) {
-    const first = layout.motifs[0];
-    moonlightInsideLeftMap = makeTexture(
-      createInsideLeftCanvas(baseImg, {
-        at: first.at || [0.5, 0.44],
-        width: first.width ?? 0.52,
-        turn: first.turn,
-        crop: motifImg,
-      }),
-      maxAnisotropy,
-    );
-    const backMotif = layout.motifs[1] || first;
-    const backMotifImg =
-      layout.motifs[1] && layout.motifs[1].src !== first.src
-        ? await loadImage(layout.motifs[1].src)
-        : motifImg;
-    moonlightBackMap = makeTexture(
-      createBackCanvas(
-        baseImg,
-        {
-          at: backMotif.at || [0.5, 0.72],
-          width: backMotif.width ?? 0.14,
-          turn: backMotif.turn,
-          crop: backMotifImg,
-        },
-        backLine,
-      ),
-      maxAnisotropy,
-    );
-  } else {
-    moonlightInsideLeftMap = makeTexture(createInsideRightBaseCanvas(), maxAnisotropy);
-    moonlightBackMap = makeTexture(createBackCanvas(null, null, backLine), maxAnisotropy);
-  }
-  const moonlightInsideRightBaseMap = makeTexture(createInsideRightBaseCanvas(), maxAnisotropy);
+  const fallbackCreamTex = makeTexture(createInsideRightBaseCanvas(), maxAnisotropy);
 
   /* Raised 3D gilded-edge matte artwork plaque for Vintage Postcard editions. */
   const [pBoxX, pBoxY, pBoxW, pBoxH] = COVER_PLATE_BOX;
@@ -510,18 +434,257 @@ export async function createScene(canvas, card) {
   });
   waxSeals.setEdition(initialEdition);
 
+  /* Lightweight ambient cover particles + warm glow (no network dependency). */
+  const particleSpec = DEFAULT_WINTER.particles;
+  const pArea = particleSpec.area || [160, 120, coverW - 320, coverH - 360];
+  const particleBounds = {
+    xMin: (pArea[0] / coverW) * CARD_W,
+    xMax: ((pArea[0] + pArea[2]) / coverW) * CARD_W,
+    yMax: (0.5 - pArea[1] / coverH) * CARD_H,
+    yMin: (0.5 - (pArea[1] + pArea[3]) / coverH) * CARD_H,
+  };
+  const cardParticles = createCardParticles({
+    kind: particleSpec.kind || "snow",
+    count: particleSpec.count,
+    size: particleSpec.size,
+    color: 0xffffff,
+    opacity: particleSpec.opacity,
+    z: CARD_THICKNESS + 0.04,
+    bounds: particleBounds,
+  });
+  frontPivot.add(cardParticles.points);
+
+  const glowSpec = DEFAULT_WINTER.glow;
+  const glowHex = parseColor(glowSpec.color, 0xffd27a);
+  const glowBaseIntensity = glowSpec.intensity ?? 0.68;
+  const glowFlicker = glowSpec.flicker !== false;
+  const gx = (glowSpec.at[0] / coverW) * CARD_W;
+  const gy = (0.5 - glowSpec.at[1] / coverH) * CARD_H;
+  const glowLight = new THREE.PointLight(glowHex, glowBaseIntensity, 1.45);
+  glowLight.position.set(gx, gy, CARD_THICKNESS + 0.35);
+  frontPivot.add(glowLight);
+
+  /* Lazy state for the 12-layer Moonlight papercut edition (~40 WebP/JSON files loaded only on demand). */
+  const lifted = [];
+  let liveSpec = null;
+  let liveRt = null;
+  let snowfallTex = null;
+  let snowfallMat = null;
+  let snowfallMesh = null;
+  let glowSprite = null;
+  let glowSpriteMat = null;
+  let moonlightBaseImg = null;
+  let moonlightCoverMap = null;
+  let moonlightCoverRelief = null;
+  let moonlightCoverReliefOwned = [];
+  let moonlightPromise = null;
+
+  async function ensureMoonlightReady() {
+    if (moonlightBaseImg && moonlightCoverMap) {
+      return {
+        baseImg: moonlightBaseImg,
+        coverMap: moonlightCoverMap,
+        coverRelief: moonlightCoverRelief,
+      };
+    }
+    if (!moonlightPromise) {
+      moonlightPromise = (async () => {
+        const [layout, manifest] = await Promise.all([
+          loadJSON("./card-art/layout.json"),
+          loadJSON("./card-art/baked/manifest.json").catch(() => null),
+        ]);
+        if (disposed) return null;
+
+        const mW = (layout.size && layout.size[0]) || COVER_W;
+        const mH = (layout.size && layout.size[1]) || COVER_H;
+        moverShader.setSize(mW, mH);
+
+        const bakedByName =
+          layout.baked !== false && manifest
+            ? new Map(manifest.entries.map((e) => [e.name, e]))
+            : null;
+        const baked = (name) => {
+          const entry = bakedByName && bakedByName.get(name);
+          if (!entry) return Promise.resolve(null);
+          return Promise.all([
+            loadImage(`./card-art/baked/${entry.normal}`),
+            loadImage(`./card-art/baked/${entry.surface}`),
+          ]).then(([normal, surface]) => ({ normal, surface }));
+        };
+
+        const [baseImgLoaded, coverReliefImgs, coverComposite, itemImages] = await Promise.all([
+          loadImage(layout.base),
+          baked("base"),
+          layout.cover ? loadImage(layout.cover).catch(() => null) : Promise.resolve(null),
+          Promise.all(
+            (layout.items || []).map(async (it) => {
+              const [img, reliefImgs] = await Promise.all([
+                loadImage(it.src),
+                baked(`layer-${it.id}`),
+              ]);
+              return { spec: it, img, reliefImgs };
+            }),
+          ),
+        ]);
+        if (disposed) return null;
+
+        moonlightBaseImg = baseImgLoaded;
+        moonlightCoverMap = makeTexture(baseImgLoaded, maxAnisotropy);
+        moonlightCoverRelief = coverReliefImgs
+          ? surfaceTextures(coverReliefImgs.normal, coverReliefImgs.surface, maxAnisotropy)
+          : null;
+        if (moonlightCoverRelief) {
+          moonlightCoverReliefOwned = [
+            moonlightCoverRelief.normal,
+            moonlightCoverRelief.surface,
+          ];
+        }
+
+        const isPapercutActive = activeEdition.mode === "papercut";
+        itemImages.forEach((item, idx) => {
+          const f = layerFrame(item.spec.box, item.img.width, item.img.height);
+          const geo = new THREE.PlaneGeometry(f.w, f.h, LIFT_SEGMENTS, 1);
+          geo.translate(f.cx, f.cy, layerZ(item.spec.lift));
+          const map = makeTexture(item.img, maxAnisotropy);
+          let mat;
+          const owned = [];
+          if (item.reliefImgs) {
+            const relief = surfaceTextures(
+              item.reliefImgs.normal,
+              item.reliefImgs.surface,
+              maxAnisotropy,
+            );
+            mat = new THREE.MeshStandardMaterial({
+              map,
+              normalMap: relief.normal,
+              metalnessMap: relief.surface,
+              roughnessMap: relief.surface,
+              metalness: 1,
+              roughness: 1,
+              envMap: envRT.texture,
+              envMapIntensity: 0.92,
+              alphaTest: 0.5,
+            });
+            owned.push(relief.normal, relief.surface);
+          } else {
+            mat = new THREE.MeshStandardMaterial({
+              map,
+              roughness: 0.8,
+              metalness: 0,
+              alphaTest: 0.5,
+            });
+          }
+          lampGate.install(mat, 1);
+          const backingMat = new THREE.MeshStandardMaterial({
+            map,
+            color: LAYER_BACKING_TONE,
+            roughness: 0.9,
+            alphaTest: 0.5,
+          });
+          owned.push(backingMat);
+          const mesh = new THREE.Mesh(geo, mat);
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          mesh.visible = isPapercutActive;
+          const backing = new THREE.Mesh(geo, backingMat);
+          backing.position.z = -LAYER_BACKING_DEPTH;
+          backing.castShadow = true;
+          mesh.add(backing);
+          const bendBuffers = captureBendBuffers(geo);
+          if (currentBend !== 0) {
+            applyBow(geo, CARD_W, currentBend, bendBuffers);
+          }
+          coverMesh.add(mesh);
+          lifted.push({
+            mesh,
+            baseZ: item.spec.lift,
+            bob: item.spec.bob || 0,
+            phase: idx * 1.3,
+            impulse: 0,
+            geometry: geo,
+            material: mat,
+            texture: map,
+            owned,
+            bend: bendBuffers,
+          });
+        });
+
+        liveSpec = layout.live !== undefined ? layout.live : DEFAULT_WINTER_LIVE;
+        liveRt = liveSpec ? createLiveRuntime(liveSpec) : null;
+        if (liveSpec && isPapercutActive) {
+          moverShader.setMovers(packMoverUniforms(liveSpec, liveRt));
+        }
+
+        if (!snowfallMesh) {
+          snowfallTex = makeTexture(createSnowfallCanvas(), maxAnisotropy, false);
+          snowfallTex.wrapS = THREE.RepeatWrapping;
+          snowfallTex.wrapT = THREE.RepeatWrapping;
+          snowfallMat = new THREE.MeshBasicMaterial({
+            map: snowfallTex,
+            transparent: true,
+            opacity: 0.9,
+            depthWrite: false,
+          });
+          if (coverComposite) {
+            snowfallMat.alphaMap = makeTexture(
+              createSnowMaskCanvas(coverComposite, pArea),
+              maxAnisotropy,
+              false,
+            );
+            snowfallMat.needsUpdate = true;
+          }
+          snowfallMesh = new THREE.Mesh(new THREE.PlaneGeometry(CARD_W, CARD_H), snowfallMat);
+          snowfallMesh.position.set(CARD_W / 2, 0, CARD_THICKNESS + 0.003);
+          snowfallMesh.visible = isPapercutActive;
+          frontPivot.add(snowfallMesh);
+        }
+
+        if (!glowSprite) {
+          glowSpriteMat = new THREE.SpriteMaterial({
+            map: makeTexture(makeGlowCanvas(), maxAnisotropy),
+            color: glowHex,
+            transparent: true,
+            opacity: 0.72,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+          });
+          glowSprite = new THREE.Sprite(glowSpriteMat);
+          glowSprite.position.set(gx, gy, CARD_THICKNESS + 0.045);
+          const gs = (glowSpec.size ?? 0.5) * 1.05;
+          glowSprite.scale.set(gs, gs, 1);
+          glowSprite.visible = isPapercutActive && currentProgress < 0.7;
+          frontPivot.add(glowSprite);
+        }
+
+        return {
+          baseImg: moonlightBaseImg,
+          coverMap: moonlightCoverMap,
+          coverRelief: moonlightCoverRelief,
+        };
+      })().catch((err) => {
+        moonlightPromise = null;
+        throw err;
+      });
+    }
+    return moonlightPromise;
+  }
+
   const editionCache = new Map();
   async function ensureEditionPack(edition) {
     if (editionCache.has(edition.id)) return editionCache.get(edition.id);
-    const artImg = edition.artSrc ? await loadImage(edition.artSrc) : null;
-    if (edition.mode === 'papercut') {
-      const insideLeftCanvas = await createPostcardInsideLeftCanvas(edition, null, baseImg);
+
+    if (edition.mode === "papercut") {
+      const ml = await ensureMoonlightReady();
+      if (!ml || disposed) return null;
+      const [insideLeftCanvas, backCanvas] = await Promise.all([
+        createPostcardInsideLeftCanvas(edition, null, ml.baseImg),
+        createPostcardBackCanvas(edition),
+      ]);
       const insideRightBaseCanvas = createPostcardInsideRightBaseCanvas(edition);
-      const backCanvas = await createPostcardBackCanvas(edition);
       const pack = {
-        artImg: baseImg,
-        coverMap: moonlightCoverMap,
-        coverRelief: moonlightCoverRelief,
+        artImg: ml.baseImg,
+        coverMap: ml.coverMap,
+        coverRelief: ml.coverRelief,
         plateMap: null,
         insideLeftMap: makeTexture(insideLeftCanvas, maxAnisotropy),
         insideRightBaseMap: makeTexture(insideRightBaseCanvas, maxAnisotropy),
@@ -531,10 +694,14 @@ export async function createScene(canvas, card) {
       return pack;
     }
 
-    const coverAssets = await createPostcardCoverAssets(edition, artImg);
-    const insideLeftCanvas = await createPostcardInsideLeftCanvas(edition, artImg, baseImg);
+    const artImg = edition.artSrc ? await loadImage(edition.artSrc) : null;
+    if (disposed) return null;
+    const [coverAssets, insideLeftCanvas, backCanvas] = await Promise.all([
+      createPostcardCoverAssets(edition, artImg),
+      createPostcardInsideLeftCanvas(edition, artImg, null),
+      createPostcardBackCanvas(edition),
+    ]);
     const insideRightBaseCanvas = createPostcardInsideRightBaseCanvas(edition);
-    const backCanvas = await createPostcardBackCanvas(edition);
     const pack = {
       artImg,
       coverMap: makeTexture(coverAssets.colorCanvas, maxAnisotropy),
@@ -551,224 +718,9 @@ export async function createScene(canvas, card) {
     return pack;
   }
 
-  let initialPack = null;
-  try {
-    initialPack = await ensureEditionPack(initialEdition);
-  } catch (err) {
-    console.warn('[Card3D Edition Fallback]', err);
-    activeEdition = getEditionById('moonlight');
-  }
-
-  cover.map = initialPack?.coverMap || moonlightCoverMap;
-  if (initialPack?.coverRelief) {
-    putSurface(cover, initialPack.coverRelief);
-    cover.envMap = envRT.texture;
-    cover.envMapIntensity = activeEdition.mode === 'papercut' ? 0.65 : 0.85;
-  } else {
-    cover.metalness = 0.02;
-    cover.roughness = 0.84;
-  }
-  cover.needsUpdate = true;
-
-  if (initialPack?.plateMap && activeEdition.mode === 'postcard') {
-    plaqueMat.map = initialPack.plateMap;
-    plaqueMat.needsUpdate = true;
-    postcardPlaqueMesh.visible = true;
-  }
-
-  insideLeft.map = initialPack?.insideLeftMap || moonlightInsideLeftMap;
-  insideLeft.needsUpdate = true;
-  insideRightBase.map = initialPack?.insideRightBaseMap || moonlightInsideRightBaseMap;
-  insideRightBase.needsUpdate = true;
-  back.map = initialPack?.backMap || moonlightBackMap;
-  back.needsUpdate = true;
-
-  const sheetCanvas = await createPostcardSheetBaseCanvas(
-    activeEdition,
-    initialPack?.artImg || baseImg,
-    baseImg,
-  );
-  await drawCardSlotsOnSheet(sheetCanvas, {
-    ...card,
-    inkHex: card?.inkHex || activeEdition.inkHex,
-  });
-  insideRightSheet.map = makeTexture(sheetCanvas, maxAnisotropy);
-  insideRightSheet.needsUpdate = true;
-
-  /* Raised paper-cut pieces: each with its own relief, foil, and LampGate floor=1. */
-  const lifted = itemImages.map((item, idx) => {
-    const f = layerFrame(item.spec.box, item.img.width, item.img.height);
-    const geo = new THREE.PlaneGeometry(f.w, f.h, LIFT_SEGMENTS, 1);
-    geo.translate(f.cx, f.cy, layerZ(item.spec.lift));
-    const map = makeTexture(item.img, maxAnisotropy);
-    let mat;
-    const owned = [];
-    if (item.reliefImgs) {
-      const relief = surfaceTextures(item.reliefImgs.normal, item.reliefImgs.surface, maxAnisotropy);
-      mat = new THREE.MeshStandardMaterial({
-        map,
-        normalMap: relief.normal,
-        metalnessMap: relief.surface,
-        roughnessMap: relief.surface,
-        metalness: 1,
-        roughness: 1,
-        envMap: envRT.texture,
-        envMapIntensity: 0.92,
-        alphaTest: 0.5,
-      });
-      owned.push(relief.normal, relief.surface);
-    } else {
-      mat = new THREE.MeshStandardMaterial({
-        map,
-        roughness: 0.8,
-        metalness: 0,
-        alphaTest: 0.5,
-      });
-    }
-    lampGate.install(mat, 1);
-    const backingMat = new THREE.MeshStandardMaterial({
-      map,
-      color: LAYER_BACKING_TONE,
-      roughness: 0.9,
-      alphaTest: 0.5,
-    });
-    owned.push(backingMat);
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    const backing = new THREE.Mesh(geo, backingMat);
-    backing.position.z = -LAYER_BACKING_DEPTH;
-    backing.castShadow = true;
-    mesh.add(backing);
-    coverMesh.add(mesh);
-    return {
-      mesh,
-      baseZ: item.spec.lift,
-      bob: item.spec.bob || 0,
-      phase: idx * 1.3,
-      impulse: 0,
-      geometry: geo,
-      material: mat,
-      texture: map,
-      owned,
-      bend: captureBendBuffers(geo),
-    };
-  });
-
-  const zeroMoverUniforms = {
-    count: 0,
-    pivot: new Array(MAX_MOVERS * 4).fill(0),
-    geo: new Array(MAX_MOVERS * 4).fill(0),
-    pose: new Array(MAX_MOVERS * 4).fill(0),
-  };
-
-  /* Living-card spec: explicit layout.live, or bundled winter-moonlight default. */
-  const liveSpec =
-    layout.live !== undefined ? layout.live : winterEffects ? DEFAULT_WINTER_LIVE : null;
-  const liveRt = liveSpec ? createLiveRuntime(liveSpec) : null;
-  if (liveSpec && activeEdition.mode === 'papercut') {
-    moverShader.setMovers(packMoverUniforms(liveSpec, liveRt));
-  } else {
-    moverShader.setMovers(zeroMoverUniforms);
-  }
-
-  /* Ambient particles: explicit layout.particles, or winter snow default. */
-  const particleSpec =
-    layout.particles !== undefined
-      ? layout.particles
-      : winterEffects
-        ? DEFAULT_WINTER.particles
-        : null;
-  let snowfallTex = null;
-  let snowfallMat = null;
-  let snowfallMesh = null;
-  let cardParticles = null;
-  let particleBounds = { xMin: 0.45, xMax: 2.15, yMin: -0.9, yMax: 1.2 };
-
-  if (particleSpec) {
-    const area = particleSpec.area || [160, 120, coverW - 320, coverH - 360];
-    particleBounds = {
-      xMin: (area[0] / coverW) * CARD_W,
-      xMax: ((area[0] + area[2]) / coverW) * CARD_W,
-      yMax: (0.5 - area[1] / coverH) * CARD_H,
-      yMin: (0.5 - (area[1] + area[3]) / coverH) * CARD_H,
-    };
-    cardParticles = createCardParticles({
-      kind: particleSpec.kind || "snow",
-      count: particleSpec.count,
-      size: particleSpec.size,
-      color: particleSpec.color !== undefined ? parseColor(particleSpec.color, 0xffffff) : undefined,
-      opacity: particleSpec.opacity,
-      z: CARD_THICKNESS + 0.04,
-      bounds: particleBounds,
-    });
-    frontPivot.add(cardParticles.points);
-
-    // Parallax snowfall plane behind the glass for winter snow themes.
-    if ((particleSpec.kind || "snow") === "snow" && winterEffects) {
-      snowfallTex = makeTexture(createSnowfallCanvas(), maxAnisotropy, false);
-      snowfallTex.wrapS = THREE.RepeatWrapping;
-      snowfallTex.wrapT = THREE.RepeatWrapping;
-      snowfallMat = new THREE.MeshBasicMaterial({
-        map: snowfallTex,
-        transparent: true,
-        opacity: 0.9,
-        depthWrite: false,
-      });
-      snowfallMesh = new THREE.Mesh(new THREE.PlaneGeometry(CARD_W, CARD_H), snowfallMat);
-      snowfallMesh.position.set(CARD_W / 2, 0, CARD_THICKNESS + 0.003);
-      frontPivot.add(snowfallMesh);
-      if (layout.cover) {
-        try {
-          const coverComposite = await loadImage(layout.cover);
-          snowfallMat.alphaMap = makeTexture(
-            createSnowMaskCanvas(coverComposite, area),
-            maxAnisotropy,
-            false,
-          );
-          snowfallMat.needsUpdate = true;
-        } catch {
-          // Optional composite cover.
-        }
-      }
-    }
-  }
-
-  /* Warm glow (candle flame / cottage window / lantern): explicit or winter default. */
-  const glowSpec =
-    layout.glow !== undefined ? layout.glow : winterEffects ? DEFAULT_WINTER.glow : null;
-  let glowSprite = null;
-  let glowSpriteMat = null;
-  let glowLight = null;
-  let glowBaseIntensity = 0.65;
-  let glowFlicker = true;
-  if (glowSpec && Array.isArray(glowSpec.at)) {
-    const glowHex = parseColor(glowSpec.color, 0xffd27a);
-    glowBaseIntensity = glowSpec.intensity ?? 0.68;
-    glowFlicker = glowSpec.flicker !== false;
-    glowSpriteMat = new THREE.SpriteMaterial({
-      map: makeTexture(makeGlowCanvas(), maxAnisotropy),
-      color: glowHex,
-      transparent: true,
-      opacity: 0.72,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    glowSprite = new THREE.Sprite(glowSpriteMat);
-    const gx = (glowSpec.at[0] / coverW) * CARD_W;
-    const gy = (0.5 - glowSpec.at[1] / coverH) * CARD_H;
-    glowSprite.position.set(gx, gy, CARD_THICKNESS + 0.045);
-    const gs = (glowSpec.size ?? 0.5) * 1.05;
-    glowSprite.scale.set(gs, gs, 1);
-    frontPivot.add(glowSprite);
-    glowLight = new THREE.PointLight(glowHex, glowBaseIntensity, 1.45);
-    glowLight.position.set(gx, gy, CARD_THICKNESS + 0.35);
-    frontPivot.add(glowLight);
-  }
-
   function applyEditionVisuals(edition, pack) {
     activeEdition = edition;
-    const isPapercut = edition.mode === 'papercut';
+    const isPapercut = edition.mode === "papercut";
 
     for (const lm of lifted) {
       lm.mesh.visible = isPapercut;
@@ -779,12 +731,12 @@ export async function createScene(canvas, card) {
       plaqueMat.needsUpdate = true;
     }
 
-    cover.map = pack?.coverMap || moonlightCoverMap;
+    cover.map = pack?.coverMap || moonlightCoverMap || fallbackCreamTex;
     if (pack?.coverRelief) {
       putSurface(cover, pack.coverRelief);
       cover.envMap = envRT.texture;
       cover.envMapIntensity = isPapercut ? 0.65 : 0.88;
-    } else if (moonlightCoverRelief) {
+    } else if (isPapercut && moonlightCoverRelief) {
       putSurface(cover, moonlightCoverRelief);
       cover.envMap = envRT.texture;
       cover.envMapIntensity = 0.65;
@@ -797,31 +749,57 @@ export async function createScene(canvas, card) {
     }
     cover.needsUpdate = true;
 
-    if (liveSpec) {
-      moverShader.setMovers(isPapercut ? packMoverUniforms(liveSpec, liveRt) : zeroMoverUniforms);
+    if (liveSpec && isPapercut) {
+      moverShader.setMovers(packMoverUniforms(liveSpec, liveRt));
+    } else {
+      moverShader.setMovers(zeroMoverUniforms);
     }
 
     if (snowfallMesh) {
-      snowfallMesh.visible = isPapercut;
+      snowfallMesh.visible = isPapercut && currentProgress < 0.9;
+    }
+    if (glowSprite) {
+      glowSprite.visible = isPapercut && currentProgress < 0.7;
     }
     if (cardParticles) {
-      cardParticles.points.material.color.set(isPapercut ? '#ffffff' : edition.glowColor || '#ffd991');
+      cardParticles.points.material.color.set(
+        isPapercut ? "#ffffff" : edition.glowColor || "#ffd991",
+      );
     }
     if (glowLight) {
-      glowLight.color.set(edition.glowColor || '#ffd27a');
+      glowLight.color.set(edition.glowColor || "#ffd27a");
     }
 
-    insideLeft.map = pack?.insideLeftMap || moonlightInsideLeftMap;
+    insideLeft.map = pack?.insideLeftMap || fallbackCreamTex;
     insideLeft.needsUpdate = true;
-    insideRightBase.map = pack?.insideRightBaseMap || moonlightInsideRightBaseMap;
+    insideRightBase.map = pack?.insideRightBaseMap || fallbackCreamTex;
     insideRightBase.needsUpdate = true;
-    back.map = pack?.backMap || moonlightBackMap;
+    back.map = pack?.backMap || fallbackCreamTex;
     back.needsUpdate = true;
 
     waxSeals.setEdition(edition);
   }
 
+  let initialPack = null;
+  try {
+    initialPack = await ensureEditionPack(initialEdition);
+  } catch (err) {
+    console.warn("[Card3D Initial Edition Load]", err);
+  }
+
   applyEditionVisuals(activeEdition, initialPack);
+
+  const sheetCanvas = await createPostcardSheetBaseCanvas(
+    activeEdition,
+    initialPack?.artImg || moonlightBaseImg,
+    moonlightBaseImg,
+  );
+  await drawCardSlotsOnSheet(sheetCanvas, {
+    ...card,
+    inkHex: card?.inkHex || activeEdition.inkHex,
+  });
+  insideRightSheet.map = makeTexture(sheetCanvas, maxAnisotropy);
+  insideRightSheet.needsUpdate = true;
 
   /* Golden sparkle burst (fires on card open and live hotspot taps). */
   const reducedMotion =
@@ -905,14 +883,11 @@ export async function createScene(canvas, card) {
   let releasedImpulse = 0;
   let greeted = false;
   let active = true;
-  let disposed = false;
   let rafId = 0;
   let elapsed = 0;
   let lastT = performance.now();
   let lastAngle = Number.NaN;
   let lastBend = Number.NaN;
-  let currentBend = 0;
-  let currentProgress = 0;
   let zoomTarget = ZOOM_MIN;
   let zoomCurrent = ZOOM_MIN;
   let updateSeq = 0;
@@ -1142,7 +1117,7 @@ export async function createScene(canvas, card) {
     }
 
     // Candle / window glow: organic flicker + tap flare.
-    if (glowLight && glowSprite && glowSpriteMat) {
+    if (glowLight) {
       const flick =
         reducedMotion || !glowFlicker
           ? 1
@@ -1153,8 +1128,10 @@ export async function createScene(canvas, card) {
       const flare = 1 + glowFlare * 1.6;
       const baseGlow = activeEdition.mode === 'papercut' ? glowBaseIntensity : 0.42;
       glowLight.intensity = baseGlow * flick * flare * (0.15 + 0.85 * openFade);
-      glowSprite.visible = activeEdition.mode === 'papercut' && progress < 0.7;
-      glowSpriteMat.opacity = Math.min(1, 0.68 * flick * flare * (0.2 + 0.8 * openFade));
+      if (glowSprite && glowSpriteMat) {
+        glowSprite.visible = activeEdition.mode === 'papercut' && progress < 0.7;
+        glowSpriteMat.opacity = Math.min(1, 0.68 * flick * flare * (0.2 + 0.8 * openFade));
+      }
     }
 
     // Ambient particles (snow / gold motes), carried by pointer wind.
@@ -1266,8 +1243,8 @@ export async function createScene(canvas, card) {
       }
       const nextSheetCanvas = await createPostcardSheetBaseCanvas(
         nextEdition,
-        pack?.artImg || baseImg,
-        baseImg,
+        pack?.artImg || moonlightBaseImg,
+        moonlightBaseImg,
       );
       await drawCardSlotsOnSheet(nextSheetCanvas, {
         ...nextCard,
@@ -1435,7 +1412,7 @@ export async function createScene(canvas, card) {
         lm.material.dispose();
         for (const o of lm.owned) o.dispose();
       }
-      for (const t of coverReliefOwned) t.dispose();
+      for (const t of moonlightCoverReliefOwned) t.dispose();
       frontGeo.dispose();
       rightGeo.dispose();
       sheetGeo.dispose();
@@ -1473,12 +1450,10 @@ export async function createScene(canvas, card) {
       waxSeals.dispose();
       paperNormalTex.dispose();
       shadowTex.dispose();
-      moonlightCoverMap.dispose();
-      moonlightInsideLeftMap.dispose();
-      moonlightInsideRightBaseMap.dispose();
-      moonlightBackMap.dispose();
+      fallbackCreamTex.dispose();
+      moonlightCoverMap?.dispose();
       for (const pack of editionCache.values()) {
-        if (pack.coverMap !== moonlightCoverMap) pack.coverMap?.dispose();
+        if (pack.coverMap && pack.coverMap !== moonlightCoverMap) pack.coverMap.dispose();
         if (pack.coverRelief && pack.coverRelief !== moonlightCoverRelief) {
           pack.coverRelief.normal?.dispose();
           pack.coverRelief.surface?.dispose();

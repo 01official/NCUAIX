@@ -167,16 +167,29 @@ export function layoutSlotText(text, slot, { measure, faceAspect }) {
   return { ...last, fontScale: SLOT_MIN_SCALE };
 }
 
-/** Preload bundled/web calligraphic fonts needed for postcard covers, interiors, and wishes. */
+let fontPreloadPromise = null;
+const FONT_WAIT_TIMEOUT_MS = 650;
+
+/**
+ * Preload web calligraphic fonts with a strict timeout cap so slow/blocked CDNs
+ * never stall opening the 3D greeting card (graceful fallback to local KaiTi/Serif).
+ */
 export async function loadCardFonts(card) {
   if (typeof document === "undefined" || !document.fonts) return;
-  const sample = `${card?.greeting || ""}${card?.message || ""}${card?.signature || ""}Dear ,—致冬夜Christmas Post`;
-  await Promise.allSettled([
-    document.fonts.load('500 64px "LXGW WenKai Screen"', sample),
-    document.fonts.load('500 64px "Great Vibes"', "Christmas Post Warm Wishes"),
-    document.fonts.load('500 48px "Cormorant Garamond"', "POSTCARD DEC 25"),
-    document.fonts.load('500 48px "Noto Serif SC"', sample),
-  ]);
+  if (!fontPreloadPromise) {
+    const sample = `${card?.greeting || ""}${card?.message || ""}${card?.signature || ""}Dear ,—致冬夜Christmas Post`;
+    const loads = Promise.allSettled([
+      document.fonts.load('500 64px "LXGW WenKai Screen"', sample),
+      document.fonts.load('500 64px "Great Vibes"', "Christmas Post Warm Wishes"),
+      document.fonts.load('500 48px "Cormorant Garamond"', "POSTCARD DEC 25"),
+      document.fonts.load('500 48px "Noto Serif SC"', sample),
+    ]);
+    const timeout = new Promise((resolve) => {
+      window.setTimeout(resolve, FONT_WAIT_TIMEOUT_MS);
+    });
+    fontPreloadPromise = Promise.race([loads, timeout]);
+  }
+  await fontPreloadPromise;
 }
 
 /**

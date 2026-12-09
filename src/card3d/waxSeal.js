@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { CARD_W, CARD_H, CARD_THICKNESS } from './layout.js';
 
-const DIE_TEX_SIZE = 512;
+const DIE_TEX_SIZE = 320;
 
 function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));

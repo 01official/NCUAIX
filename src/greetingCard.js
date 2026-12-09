@@ -29,6 +29,10 @@ function toCardPayload(wish, editionId) {
   };
 }
 
+function signatureOf(payload) {
+  return `${payload.greeting}|${payload.message}|${payload.signature}|${payload.dateText}|${payload.editionId}`;
+}
+
 /**
  * Interactive 3D Winter Greeting Card host:
  * - Supports 7 collectible outer covers (6 vintage Christmas postcards + paper-cut Moonlight)
@@ -44,6 +48,7 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
       close: () => {},
       step: () => {},
       toggleFold: () => {},
+      prewarm: () => {},
       dispose: () => {},
     };
   }
@@ -82,9 +87,37 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
   let sceneInitPromise = null;
   let sceneFailed = false;
   let sceneBuildSeq = 0;
+  let lastRenderedSignature = '';
+  let loadTimer = 0;
+  let loadSeq = 0;
 
   function isWithinOpenGuard() {
     return performance.now() - openedAtMs < 320;
+  }
+
+  async function withDelayedLoading(label, fn) {
+    const seq = ++loadSeq;
+    if (loadTimer) {
+      clearTimeout(loadTimer);
+      loadTimer = 0;
+    }
+    loadTimer = window.setTimeout(() => {
+      if (seq === loadSeq && loadingEl && isOpenState) {
+        loadingEl.textContent = label;
+        loadingEl.hidden = false;
+      }
+    }, 220);
+    try {
+      return await fn();
+    } finally {
+      if (seq === loadSeq) {
+        if (loadTimer) {
+          clearTimeout(loadTimer);
+          loadTimer = 0;
+        }
+        if (loadingEl) loadingEl.hidden = true;
+      }
+    }
   }
 
   function syncStyleUI() {
@@ -136,22 +169,30 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
     }
   }
 
-  async function ensureScene(initialCardData) {
+  async function ensureScene(initialCardData, { silent = false } = {}) {
     if (cardScene) {
-      cardScene.setActive(true);
-      await cardScene.updateCard(initialCardData);
+      if (!silent) {
+        cardScene.setActive(true);
+      }
       return cardScene;
     }
     if (sceneFailed || !canvasEl) {
-      if (fallbackEl) fallbackEl.hidden = false;
-      if (loadingEl) loadingEl.hidden = true;
+      if (!silent) {
+        if (fallbackEl) fallbackEl.hidden = false;
+        if (loadingEl) loadingEl.hidden = true;
+      }
       return null;
     }
     if (!sceneInitPromise) {
-      if (loadingEl) loadingEl.hidden = false;
+      if (!silent && loadingEl) {
+        loadingEl.textContent = '正在展开冬夜贺卡…';
+        loadingEl.hidden = false;
+      }
+      const sig = signatureOf(initialCardData);
       sceneInitPromise = createCard3DScene(canvasEl, initialCardData)
         .then((instance) => {
           cardScene = instance;
+          lastRenderedSignature = sig;
           if (loadingEl) loadingEl.hidden = true;
           if (fallbackEl) fallbackEl.hidden = true;
           if (!isOpenState) {
@@ -162,6 +203,7 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
         .catch((err) => {
           console.warn('[GreetingCard3D]', err);
           sceneFailed = true;
+          lastRenderedSignature = '';
           if (loadingEl) loadingEl.hidden = true;
           if (fallbackEl) fallbackEl.hidden = false;
           return null;
@@ -169,6 +211,9 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
         .finally(() => {
           sceneInitPromise = null;
         });
+    } else if (!silent && loadingEl && isOpenState) {
+      loadingEl.textContent = '正在展开冬夜贺卡…';
+      loadingEl.hidden = false;
     }
     return sceneInitPromise;
   }
@@ -213,11 +258,18 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
     }
 
     const payload = toCardPayload(wish, selectedEditionId);
-    const instance = await ensureScene(payload);
+    const instance = await ensureScene(payload, { silent: false });
     if (!instance || mySeq !== sceneBuildSeq || !isOpenState) return;
 
     if (currentWish && currentWish !== wish) return;
-    await instance.updateCard(payload);
+    const targetSig = signatureOf(payload);
+    if (targetSig !== lastRenderedSignature) {
+      const edition = getEditionById(selectedEditionId);
+      const label = edition.mode === 'papercut' ? '正在载入纸雕封面…' : '正在绘制冬夜贺卡…';
+      await withDelayedLoading(label, () => instance.updateCard(payload));
+      if (mySeq !== sceneBuildSeq || !isOpenState) return;
+      lastRenderedSignature = targetSig;
+    }
     if (wasClosed) {
       instance.resetView();
     }
@@ -242,7 +294,33 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
     selectedEditionId = getNextEditionId(selectedEditionId);
     syncStyleUI();
     onChime?.();
-    cardScene?.updateCard(toCardPayload(currentWish, selectedEditionId));
+    if (!cardScene) return;
+    const payload = toCardPayload(currentWish, selectedEditionId);
+    const sig = signatureOf(payload);
+    const edition = getEditionById(selectedEditionId);
+    const label = edition.mode === 'papercut' ? '正在载入纸雕封面…' : '正在切换封面…';
+    withDelayedLoading(label, async () => {
+      await cardScene.updateCard(payload);
+      if (isOpenState && sig === signatureOf(toCardPayload(currentWish, selectedEditionId))) {
+        lastRenderedSignature = sig;
+      }
+    });
+  }
+
+  function prewarm(sampleWish) {
+    if (isOpenState || cardScene || sceneInitPromise || sceneFailed || !canvasEl) return;
+    const wish =
+      sampleWish && typeof sampleWish === 'object' && sampleWish.text
+        ? sampleWish
+        : {
+            id: 'prewarm',
+            text: '',
+            author: '冬夜旅人',
+            createdAtMs: Date.now(),
+          };
+    const ed = resolveEditionForWish(wish, wishes.length > 0 ? 0 : -1);
+    const payload = toCardPayload(wish, ed.id);
+    ensureScene(payload, { silent: true });
   }
 
   function step(delta) {
@@ -486,11 +564,20 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
     if (isOpenState && activeIndex >= 0 && activeIndex < wishes.length) {
       const nextWish = wishes[activeIndex];
       updateMetadata(nextWish, activeIndex);
-      cardScene?.updateCard(toCardPayload(nextWish, selectedEditionId));
+      const nextPayload = toCardPayload(nextWish, selectedEditionId);
+      const nextSig = signatureOf(nextPayload);
+      if (cardScene && nextSig !== lastRenderedSignature) {
+        lastRenderedSignature = nextSig;
+        cardScene.updateCard(nextPayload);
+      }
     }
   }
 
   function dispose() {
+    if (loadTimer) {
+      clearTimeout(loadTimer);
+      loadTimer = 0;
+    }
     stageEl?.removeEventListener('pointerdown', onStagePointerDown);
     stageEl?.removeEventListener('pointermove', onStagePointerMove);
     stageEl?.removeEventListener('pointerup', onStagePointerUp);
@@ -508,6 +595,7 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
     close,
     step,
     toggleFold,
+    prewarm,
     dispose,
   };
 }
