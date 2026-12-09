@@ -1120,6 +1120,12 @@ body.ui-hidden .meteor-guide {
   width: 100%;
   height: 100%;
   touch-action: none;
+  transition: opacity 0.2s ease;
+}
+
+.card3d-canvas.is-concealed {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .card3d-loading {
@@ -1134,6 +1140,10 @@ body.ui-hidden .meteor-guide {
   color: var(--champagne);
   text-shadow: var(--text-shadow);
   pointer-events: none;
+}
+
+.card3d-loading[hidden] {
+  display: none;
 }
 
 .card3d-hint {

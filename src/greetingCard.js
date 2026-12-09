@@ -95,16 +95,30 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
     return performance.now() - openedAtMs < 320;
   }
 
-  async function withDelayedLoading(label, fn) {
+  function clearLoadingState() {
+    loadSeq += 1;
+    if (loadTimer) {
+      clearTimeout(loadTimer);
+      loadTimer = 0;
+    }
+    if (loadingEl) loadingEl.hidden = true;
+  }
+
+  async function withDelayedStatus(label, { useCenterOverlay = false } = {}, fn) {
     const seq = ++loadSeq;
     if (loadTimer) {
       clearTimeout(loadTimer);
       loadTimer = 0;
     }
+    let usedHint = false;
     loadTimer = window.setTimeout(() => {
-      if (seq === loadSeq && loadingEl && isOpenState) {
+      if (seq !== loadSeq || !isOpenState) return;
+      if (useCenterOverlay && loadingEl && canvasEl?.classList.contains('is-concealed')) {
         loadingEl.textContent = label;
         loadingEl.hidden = false;
+      } else if (hintEl) {
+        usedHint = true;
+        hintEl.textContent = label;
       }
     }, 220);
     try {
@@ -116,6 +130,7 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
           loadTimer = 0;
         }
         if (loadingEl) loadingEl.hidden = true;
+        if (usedHint) syncFoldUI();
       }
     }
   }
@@ -171,20 +186,17 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
 
   async function ensureScene(initialCardData, { silent = false } = {}) {
     if (cardScene) {
-      if (!silent) {
-        cardScene.setActive(true);
-      }
       return cardScene;
     }
     if (sceneFailed || !canvasEl) {
       if (!silent) {
+        clearLoadingState();
         if (fallbackEl) fallbackEl.hidden = false;
-        if (loadingEl) loadingEl.hidden = true;
       }
       return null;
     }
     if (!sceneInitPromise) {
-      if (!silent && loadingEl) {
+      if (!silent && loadingEl && isOpenState && canvasEl.classList.contains('is-concealed')) {
         loadingEl.textContent = '正在展开冬夜贺卡…';
         loadingEl.hidden = false;
       }
@@ -211,7 +223,7 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
         .finally(() => {
           sceneInitPromise = null;
         });
-    } else if (!silent && loadingEl && isOpenState) {
+    } else if (!silent && loadingEl && isOpenState && canvasEl.classList.contains('is-concealed')) {
       loadingEl.textContent = '正在展开冬夜贺卡…';
       loadingEl.hidden = false;
     }
@@ -250,6 +262,14 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
     syncStyleUI();
     syncFoldUI();
 
+    const payload = toCardPayload(wish, selectedEditionId);
+    const targetSig = signatureOf(payload);
+    const needsRender = !cardScene || targetSig !== lastRenderedSignature;
+
+    if (wasClosed && needsRender && !sceneFailed) {
+      canvasEl?.classList.add('is-concealed');
+    }
+
     if (wasClosed) {
       modalEl.classList.add('is-open');
       modalEl.setAttribute('aria-hidden', 'false');
@@ -257,24 +277,31 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
       onChime?.();
     }
 
-    const payload = toCardPayload(wish, selectedEditionId);
-    const instance = await ensureScene(payload, { silent: false });
-    if (!instance || mySeq !== sceneBuildSeq || !isOpenState) return;
+    try {
+      const instance = await ensureScene(payload, { silent: false });
+      if (!instance || mySeq !== sceneBuildSeq || !isOpenState) return;
 
-    if (currentWish && currentWish !== wish) return;
-    const targetSig = signatureOf(payload);
-    if (targetSig !== lastRenderedSignature) {
-      const edition = getEditionById(selectedEditionId);
-      const label = edition.mode === 'papercut' ? '正在载入纸雕封面…' : '正在绘制冬夜贺卡…';
-      await withDelayedLoading(label, () => instance.updateCard(payload));
-      if (mySeq !== sceneBuildSeq || !isOpenState) return;
-      lastRenderedSignature = targetSig;
+      if (currentWish && currentWish !== wish) return;
+      if (targetSig !== lastRenderedSignature) {
+        const edition = getEditionById(selectedEditionId);
+        const label = edition.mode === 'papercut' ? '正在载入纸雕封面…' : '正在绘制冬夜贺卡…';
+        await withDelayedStatus(label, { useCenterOverlay: wasClosed }, () =>
+          instance.updateCard(payload),
+        );
+        if (mySeq !== sceneBuildSeq || !isOpenState) return;
+        lastRenderedSignature = targetSig;
+      }
+      clearLoadingState();
+      if (wasClosed) {
+        instance.resetView();
+      }
+      instance.setActive(true);
+      instance.setOpen(isFoldOpen);
+    } finally {
+      if (mySeq === sceneBuildSeq || !isOpenState) {
+        canvasEl?.classList.remove('is-concealed');
+      }
     }
-    if (wasClosed) {
-      instance.resetView();
-    }
-    instance.setActive(true);
-    instance.setOpen(isFoldOpen);
   }
 
   function toggleFold(forceState) {
@@ -299,7 +326,7 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
     const sig = signatureOf(payload);
     const edition = getEditionById(selectedEditionId);
     const label = edition.mode === 'papercut' ? '正在载入纸雕封面…' : '正在切换封面…';
-    withDelayedLoading(label, async () => {
+    withDelayedStatus(label, { useCenterOverlay: false }, async () => {
       await cardScene.updateCard(payload);
       if (isOpenState && sig === signatureOf(toCardPayload(currentWish, selectedEditionId))) {
         lastRenderedSignature = sig;
@@ -336,6 +363,8 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
     isOpenState = false;
     isFoldOpen = false;
     activeIndex = -1;
+    clearLoadingState();
+    canvasEl?.classList.remove('is-concealed');
     syncFoldUI();
     cardScene?.setOpen(false);
     cardScene?.setPointer(0, 0, false, 0, 0);
@@ -574,10 +603,8 @@ export function createGreetingCard({ modalEl, onOpenChange, onRequestWrite, onCh
   }
 
   function dispose() {
-    if (loadTimer) {
-      clearTimeout(loadTimer);
-      loadTimer = 0;
-    }
+    clearLoadingState();
+    canvasEl?.classList.remove('is-concealed');
     stageEl?.removeEventListener('pointerdown', onStagePointerDown);
     stageEl?.removeEventListener('pointermove', onStagePointerMove);
     stageEl?.removeEventListener('pointerup', onStagePointerUp);
