@@ -1612,6 +1612,224 @@ body.ui-hidden .frost-window-bar {
 }
 
 /* ==========================================================================
+   Unique Tree Identity Badge, Visitor Banner, Privacy Tabs & Identity Modal
+   ========================================================================== */
+.identity-badge {
+  appearance: none;
+  border: 0;
+  border-bottom: 1px solid rgba(223, 193, 139, 0.42);
+  background: transparent;
+  padding: 1px 0 2px;
+  margin: 0;
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-handwriting);
+  font-size: 12px;
+  letter-spacing: 0.05em;
+  color: var(--champagne);
+  text-shadow: var(--text-shadow);
+  cursor: pointer;
+  transition: color 0.18s ease, border-color 0.18s ease;
+}
+
+.identity-badge:hover {
+  color: #f6e3b8;
+  border-bottom-color: rgba(246, 227, 184, 0.78);
+}
+
+.visitor-banner {
+  position: fixed;
+  top: calc(96px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 11;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  max-width: calc(100vw - 24px);
+  padding: 7px 14px;
+  background: rgba(7, 11, 20, 0.78);
+  border: 1px solid rgba(223, 193, 139, 0.34);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 8px 24px rgba(2, 5, 12, 0.45);
+}
+
+.visitor-banner[hidden] {
+  display: none;
+}
+
+.visitor-banner-text {
+  font-family: var(--font-handwriting);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: var(--text-main);
+  white-space: nowrap;
+}
+
+.visitor-banner-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.visitor-mine-btn {
+  appearance: none;
+  border: 1px solid rgba(240, 233, 221, 0.28);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-main);
+  padding: 3px 9px;
+  font-family: var(--font-editorial);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.16s ease, color 0.16s ease;
+}
+
+.visitor-mine-btn:hover {
+  border-color: var(--champagne);
+  color: var(--champagne);
+}
+
+body.is-visitor-mode .meteor-guide,
+body.ui-hidden .visitor-banner {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.wish-filter-tabs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid var(--hairline);
+  padding-bottom: 6px;
+}
+
+.wish-filter-tabs[hidden] {
+  display: none;
+}
+
+.wish-tab {
+  appearance: none;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  background: transparent;
+  padding: 3px 2px 5px;
+  margin-bottom: -7px;
+  font-family: var(--font-editorial);
+  font-size: 12px;
+  letter-spacing: 0.05em;
+  color: var(--text-faint);
+  cursor: pointer;
+  transition: color 0.16s ease, border-color 0.16s ease;
+}
+
+.wish-tab:hover {
+  color: var(--text-soft);
+}
+
+.wish-tab.is-active {
+  color: var(--champagne);
+  border-bottom-color: rgba(223, 193, 139, 0.78);
+}
+
+.wish-item-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border: 1px solid rgba(223, 193, 139, 0.34);
+  font-size: 11px;
+  color: var(--champagne);
+  margin-bottom: 4px;
+}
+
+.wish-item-badge.is-sent {
+  border-color: rgba(154, 194, 232, 0.36);
+  color: rgba(196, 222, 246, 0.9);
+}
+
+.identity-panel {
+  max-width: 400px;
+  width: min(92vw, 400px);
+}
+
+.identity-tabs {
+  margin-top: 2px;
+}
+
+.identity-reason-note {
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 2px solid rgba(223, 193, 139, 0.65);
+  background: rgba(223, 193, 139, 0.06);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: rgba(244, 234, 214, 0.88);
+}
+
+.identity-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.identity-feedback {
+  min-height: 18px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-soft);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.identity-feedback.is-error {
+  color: var(--danger-soft);
+}
+
+.identity-feedback.is-ok {
+  color: var(--champagne);
+}
+
+.identity-quick-link {
+  appearance: none;
+  border: 0;
+  border-bottom: 1px solid rgba(223, 193, 139, 0.55);
+  background: transparent;
+  padding: 0 1px;
+  color: var(--champagne);
+  font-family: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.identity-submit-btn {
+  width: 100%;
+  justify-content: center;
+  padding: 9px 14px;
+  font-size: 14px;
+}
+
+.drawer-label-row:has(.wish-drawer-tools) {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.wish-drawer-tools {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+
+/* ==========================================================================
    Subtle Editorial Toast
    ========================================================================== */
 .toast {
@@ -1777,16 +1995,35 @@ body.ui-hidden .frost-window-bar {
   }
 
   .toast {
-    top: calc(58px + env(safe-area-inset-top));
+    top: calc(82px + env(safe-area-inset-top));
     max-width: calc(100vw - 28px);
     text-align: center;
   }
 
   .meteor-guide {
-    top: calc(64px + env(safe-area-inset-top));
+    top: calc(86px + env(safe-area-inset-top));
     padding: 6px 10px;
     gap: 6px;
     font-size: 12px;
+  }
+
+  .visitor-banner {
+    top: calc(86px + env(safe-area-inset-top));
+    padding: 6px 10px;
+    gap: 6px 8px;
+  }
+
+  .visitor-banner-text {
+    font-size: 12px;
+  }
+
+  .identity-badge {
+    font-size: 11px;
+    max-width: 142px;
+  }
+
+  .identity-panel .share-field-input {
+    font-size: 16px;
   }
 
   .meteor-guide-action,

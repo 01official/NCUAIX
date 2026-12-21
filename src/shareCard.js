@@ -418,7 +418,7 @@ async function renderSharePoster({
 
   ctx.fillStyle = '#75614d';
   ctx.font = '500 24px "LXGW WenKai Screen", "Noto Serif SC", serif';
-  ctx.fillText('扫码点亮冬夜圣诞树，挂饰或写下祝福', textX, cardY + 158, maxTextW);
+  ctx.fillText('扫码进入专属圣诞树，写下只给 TA 的心愿', textX, cardY + 158, maxTextW);
 
   // Dotted divider rule
   ctx.strokeStyle = 'rgba(164, 134, 92, 0.36)';
@@ -538,15 +538,17 @@ export function createSharePosterModal({
       ornaments: [],
     };
     const meta = getTreeMeta?.() || {};
+    const ownerName = typeof meta.ownerName === 'string' ? meta.ownerName.trim() : '';
     const qrUrl = encodeCompactQrShareUrl({
       ...payload,
+      ownerName,
       includeOrnaments,
     });
 
     const posterCanvas = await renderSharePoster({
       snapshotCanvas: cachedSnapshotCanvas,
       qrUrl,
-      nickname: nickname || meta.latestWishAuthor || DEFAULT_NICKNAME,
+      nickname: ownerName || nickname || meta.latestWishAuthor || DEFAULT_NICKNAME,
       tagline,
       ornamentCount: meta.ornamentCount ?? payload.ornaments?.length ?? 0,
       cityName: meta.cityName,
@@ -571,7 +573,10 @@ export function createSharePosterModal({
 
   async function open() {
     const meta = getTreeMeta?.() || {};
-    if (!nickname && meta.latestWishAuthor) {
+    const ownerName = typeof meta.ownerName === 'string' ? meta.ownerName.trim() : '';
+    if (ownerName) {
+      nickname = ownerName.slice(0, 12);
+    } else if (!nickname && meta.latestWishAuthor) {
       nickname = meta.latestWishAuthor.slice(0, 12);
     }
 
@@ -579,7 +584,11 @@ export function createSharePosterModal({
     cachedSnapshotCanvas = snapshotLiveScene();
     isOpenState = true;
 
-    if (nicknameInput) nicknameInput.value = nickname;
+    if (nicknameInput) {
+      nicknameInput.value = nickname;
+      nicknameInput.readOnly = Boolean(ownerName);
+      nicknameInput.title = ownerName ? '专属唯一名字' : '';
+    }
     if (taglineInput) taglineInput.value = tagline;
     syncIncludeButton();
 
@@ -640,18 +649,20 @@ export function createSharePosterModal({
   async function handleCopyLink() {
     const payload = getSharePayload?.();
     if (!payload) return;
-    const fullUrl = encodeTreeShareUrl(payload);
-    window.history.replaceState(null, '', fullUrl);
+    const meta = getTreeMeta?.() || {};
+    const ownerName = typeof meta.ownerName === 'string' ? meta.ownerName.trim() : '';
+    const fullUrl = encodeTreeShareUrl({ ...payload, ownerName });
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(fullUrl);
-        onNotify?.('专属分享链接已复制，发给朋友即可看到你的圣诞树');
+        onNotify?.('专属分享链接已复制，发给朋友即可给你写心愿');
         return;
       }
     } catch {
       // Fallback below
     }
-    onNotify?.('链接已更新至地址栏，可直接复制分享');
+    window.history.replaceState(null, '', fullUrl);
+    onNotify?.('专属链接已更新至地址栏，可直接复制分享');
   }
 
   nicknameInput?.addEventListener('input', () => {

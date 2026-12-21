@@ -518,7 +518,12 @@ function drawWishSlotCard(ctx, x, y, w, h, slotNum, wish, fallback, isLastCTA = 
   ctx.fillStyle = wish ? '#7b222f' : 'rgba(116, 92, 66, 0.72)';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(wish ? `来自 · ${authorLabel}` : `诗笺 · ${authorLabel}`, x + 76, y + 32);
+  const wishHeading = wish
+    ? wish.direction === 'sent'
+      ? `我写给 · ${wish.toName || '好友'}`
+      : `来自 · ${authorLabel}`
+    : `诗笺 · ${authorLabel}`;
+  ctx.fillText(wishHeading, x + 76, y + 32);
 
   ctx.font = `500 15px ${FONT_SERIF}`;
   ctx.fillStyle = 'rgba(112, 90, 68, 0.62)';
@@ -658,7 +663,12 @@ function renderFaceCanvas(canvas, faceIdx, ctxData, images) {
 
       ctx.font = `500 28px ${FONT_HAND}`;
       ctx.fillStyle = '#f3e1b9';
-      ctx.fillText(`收录 ${wishes.length} 则夜空心愿 · ${seasonal.shortLabel}`, w * 0.5, 824);
+      const coverSubtitle = ctxData.ownerTitle
+        ? ctxData.isVisitorMode
+          ? `寄往 ${ctxData.ownerTitle} · 我写下的 ${wishes.length} 则心愿`
+          : `${ctxData.ownerTitle} · 收录 ${wishes.length} 则心愿`
+        : `收录 ${wishes.length} 则夜空心愿 · ${seasonal.shortLabel}`;
+      ctx.fillText(coverSubtitle, w * 0.5, 824);
 
       ctx.font = `500 18px ${FONT_SERIF}`;
       ctx.fillStyle = 'rgba(223, 193, 139, 0.72)';
@@ -1074,6 +1084,8 @@ export function createFlipbookModal({
       coordLabel: ext.coordLabel || '',
       ornamentCount: ext.ornamentCount ?? 0,
       lightMode: ext.lightMode || 'warm',
+      ownerTitle: ext.ownerTitle || '',
+      isVisitorMode: Boolean(ext.isVisitorMode),
     };
   }
 

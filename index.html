@@ -30,6 +30,9 @@
           <h1>冬夜圣诞树</h1>
           <span class="brand-script" aria-hidden="true">Winter Pine</span>
         </div>
+        <button id="btn-identity-badge" class="identity-badge" type="button">
+          认领专属圣诞树
+        </button>
         <button
           id="sky-location-info"
           class="brand-meta"
@@ -81,6 +84,14 @@
     <button id="btn-show-ui" class="restore-link" type="button" title="恢复界面 (H)">
       恢复界面
     </button>
+
+    <div id="visitor-banner" class="visitor-banner" role="region" aria-label="拜访模式提示" hidden>
+      <span id="visitor-banner-text" class="visitor-banner-text">正在拜访好友的圣诞树</span>
+      <div class="visitor-banner-actions">
+        <button id="btn-visitor-write" class="meteor-guide-action" type="button">给 TA 写心愿</button>
+        <button id="btn-visitor-go-mine" class="visitor-mine-btn" type="button">回到我的树</button>
+      </div>
+    </div>
 
     <div id="meteor-guide" class="meteor-guide" role="status" aria-live="polite" aria-hidden="true">
       <svg class="meteor-guide-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
@@ -261,7 +272,7 @@
     >
       <div class="drawer-handle" aria-hidden="true"></div>
       <div class="drawer-header">
-        <h2>冬夜愿望墙</h2>
+        <h2 id="wish-drawer-title">冬夜愿望墙</h2>
         <button id="btn-wish-close" class="drawer-close" type="button">关闭</button>
       </div>
 
@@ -315,7 +326,12 @@
               </button>
             </div>
           </div>
-          <p class="wish-drawer-caption">轻点夜空坠落的流星或下方愿望，展开冬夜贺卡</p>
+          <div id="wish-filter-tabs" class="wish-filter-tabs" role="tablist" aria-label="心愿筛选">
+            <button type="button" class="wish-tab is-active" data-filter="all" role="tab" aria-selected="true">全部专属</button>
+            <button type="button" class="wish-tab" data-filter="received" role="tab" aria-selected="false">写给我的</button>
+            <button type="button" class="wish-tab" data-filter="sent" role="tab" aria-selected="false">我写出的</button>
+          </div>
+          <p id="wish-privacy-caption" class="wish-drawer-caption">轻点夜空坠落的流星或下方心愿，展开冬夜贺卡</p>
           <div id="wish-list" class="wish-list" aria-live="polite"></div>
         </section>
       </div>
@@ -526,6 +542,89 @@
           </div>
           <p class="share-poster-tip">保存图片或长按海报发送给朋友，扫码即可点亮你的圣诞树</p>
         </div>
+      </div>
+    </div>
+
+    <div
+      id="identity-modal"
+      class="share-poster-modal identity-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="identity-modal-title"
+      aria-hidden="true"
+    >
+      <div class="share-poster-backdrop" aria-hidden="true"></div>
+      <div class="share-poster-panel identity-panel">
+        <header class="share-poster-head">
+          <h2 id="identity-modal-title">专属冬夜圣诞树</h2>
+          <button
+            id="btn-identity-close"
+            class="wish-card-close"
+            type="button"
+            aria-label="收起专属身份窗"
+          >
+            收起
+          </button>
+        </header>
+
+        <div class="segmented-bar identity-tabs" role="tablist" aria-label="身份模式">
+          <button
+            id="btn-identity-tab-claim"
+            type="button"
+            class="seg-btn is-active"
+            role="tab"
+            aria-selected="true"
+          >
+            认领新名字
+          </button>
+          <button
+            id="btn-identity-tab-enter"
+            type="button"
+            class="seg-btn"
+            role="tab"
+            aria-selected="false"
+          >
+            进入我的树
+          </button>
+        </div>
+
+        <p id="identity-reason-note" class="identity-reason-note" hidden></p>
+
+        <form id="identity-form" class="identity-form" novalidate>
+          <label class="share-field">
+            <span>独一无二的名字</span>
+            <input
+              id="identity-name-input"
+              class="share-field-input"
+              type="text"
+              maxlength="12"
+              autocomplete="off"
+              placeholder="输入独一无二的名字（如：小鹿）"
+            />
+          </label>
+
+          <label id="identity-pin-wrap" class="share-field">
+            <span id="identity-pin-label">保护小口令（选填）</span>
+            <input
+              id="identity-pin-input"
+              class="share-field-input"
+              type="password"
+              maxlength="16"
+              autocomplete="new-password"
+              placeholder="不填则可直接凭名字进入；填写后仅凭口令可进"
+            />
+          </label>
+
+          <div id="identity-feedback" class="identity-feedback" role="alert" aria-live="polite"></div>
+
+          <button id="btn-identity-submit" class="card-write-btn identity-submit-btn" type="submit">
+            创建并进入我的树
+          </button>
+        </form>
+
+        <p class="share-poster-tip">
+          每个名字全网唯一；分享二维码后，别人只能给你写私密心愿，彼此不可互看
+        </p>
       </div>
     </div>
 

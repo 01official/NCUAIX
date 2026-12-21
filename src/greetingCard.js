@@ -16,11 +16,16 @@ function padTwo(num) {
 
 function toCardPayload(wish, editionId) {
   const edition = getEditionById(editionId);
+  const greeting = wish.toName ? `致 ${wish.toName}：` : '致冬夜里的你：';
+  const signature =
+    wish.direction === 'sent'
+      ? `${wish.author || '我'}（我寄出的心愿）`
+      : wish.author || '匿名旅人';
   return {
     title: '冬夜星邮',
-    greeting: '致冬夜里的你：',
+    greeting,
     message: wish.text || '',
-    signature: wish.author || '匿名旅人',
+    signature,
     dateText: formatCardDate(wish.createdAtMs),
     font: 'hand-zh',
     ink: 'black',

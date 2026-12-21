@@ -57,6 +57,9 @@ export function setupOrnamentInteraction({
   let downButton = 0;
   let hasMovedBeyondThreshold = false;
 
+  let activeStorageKey = STORAGE_KEY;
+  let storageReadOnly = Boolean(skipInitialRestore);
+
   if (!skipInitialRestore) {
     restoreFromStorage();
   } else {
@@ -405,9 +408,10 @@ export function setupOrnamentInteraction({
   }
 
   function saveToStorage() {
+    if (storageReadOnly) return;
     try {
       const serialized = exportOrnaments();
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(serialized));
+      localStorage.setItem(activeStorageKey, JSON.stringify(serialized));
     } catch {
       // Ignore storage quota or private-mode errors gracefully
     }
@@ -415,7 +419,7 @@ export function setupOrnamentInteraction({
 
   function restoreFromStorage() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(activeStorageKey);
       if (!raw) {
         notifyCount();
         return;
@@ -470,6 +474,47 @@ export function setupOrnamentInteraction({
       });
     }
     notifyCount();
+  }
+
+  function setOwnerScope(ownerHex, { visitorOrnaments = null } = {}) {
+    if (Array.isArray(visitorOrnaments)) {
+      storageReadOnly = true;
+      loadSharedOrnaments(visitorOrnaments);
+      return;
+    }
+
+    storageReadOnly = false;
+    const nextKey = ownerHex ? `ncuaix_tree_ornaments_u_${ownerHex}` : STORAGE_KEY;
+    if (ownerHex) {
+      try {
+        if (localStorage.getItem(nextKey) === null) {
+          const legacy = localStorage.getItem(STORAGE_KEY);
+          if (legacy !== null) {
+            localStorage.setItem(nextKey, legacy);
+          }
+        }
+      } catch {
+        // Ignore storage restrictions
+      }
+    }
+
+    activeStorageKey = nextKey;
+    clearMeshesOnly();
+    restoreFromStorage();
+  }
+
+  function importCloudOrnamentsIfEmpty(ornamentsList) {
+    if (
+      storageReadOnly ||
+      placedRecords.length > 0 ||
+      !Array.isArray(ornamentsList) ||
+      ornamentsList.length === 0
+    ) {
+      return false;
+    }
+    loadSharedOrnaments(ornamentsList);
+    saveToStorage();
+    return true;
   }
 
   function notifyCount() {
@@ -572,6 +617,8 @@ export function setupOrnamentInteraction({
     getCount,
     exportOrnaments,
     loadSharedOrnaments,
+    setOwnerScope,
+    importCloudOrnamentsIfEmpty,
     update,
     dispose,
   };

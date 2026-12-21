@@ -34,7 +34,7 @@ function fromBase64Url(b64Url) {
 /**
  * Encode current tree ornaments and atmosphere state into a compact shareable URL.
  */
-export function encodeTreeShareUrl({ lightMode, snowEnabled, skyDarkness, ornaments }) {
+export function encodeTreeShareUrl({ lightMode, snowEnabled, skyDarkness, ornaments, ownerName = '' }) {
   const typeIndexMap = new Map(ORNAMENT_CATALOG.map((item, idx) => [item.id, idx]));
 
   const compactOrnaments = [];
@@ -58,6 +58,7 @@ export function encodeTreeShareUrl({ lightMode, snowEnabled, skyDarkness, orname
       ? Math.max(0, Math.min(100, Math.round(skyDarkness * 100)))
       : 72;
 
+  const cleanOwner = String(ownerName || '').trim().slice(0, 12);
   const payload = {
     v: 1,
     l: VALID_LIGHT_MODES.has(lightMode) ? lightMode : 'warm',
@@ -65,6 +66,9 @@ export function encodeTreeShareUrl({ lightMode, snowEnabled, skyDarkness, orname
     d: clampedDarkness,
     o: compactOrnaments,
   };
+  if (cleanOwner) {
+    payload.u = cleanOwner;
+  }
 
   const encoded = toBase64Url(JSON.stringify(payload));
   const baseUrl = `${window.location.origin}${window.location.pathname}${window.location.search}`;
@@ -74,25 +78,39 @@ export function encodeTreeShareUrl({ lightMode, snowEnabled, skyDarkness, orname
 /**
  * Encode a QR-friendly share URL capped <= 250 chars so Reed-Solomon QR modules
  * remain sparse, high-contrast, and reliably scannable on phone cameras / WeChat.
+ * Always preserves `#tree=` when `ownerName` is provided even if ornaments are omitted.
  */
 export function encodeCompactQrShareUrl({
   lightMode,
   snowEnabled,
   skyDarkness,
   ornaments = [],
+  ownerName = '',
   includeOrnaments = true,
   maxOrnaments = 8,
 }) {
   const baseUrl = `${window.location.origin}${window.location.pathname}${window.location.search}`;
-  if (!includeOrnaments) {
-    return baseUrl;
-  }
-
-  const typeIndexMap = new Map(ORNAMENT_CATALOG.map((item, idx) => [item.id, idx]));
+  const cleanOwner = String(ownerName || '').trim().slice(0, 12);
+  const validLight = VALID_LIGHT_MODES.has(lightMode) ? lightMode : 'warm';
   const clampedDarkness =
     typeof skyDarkness === 'number' && Number.isFinite(skyDarkness)
       ? Math.max(0, Math.min(100, Math.round(skyDarkness * 100)))
       : 72;
+
+  if (!includeOrnaments) {
+    if (!cleanOwner) return baseUrl;
+    const ownerOnlyPayload = {
+      v: 1,
+      u: cleanOwner,
+      l: validLight,
+      s: snowEnabled ? 1 : 0,
+      d: clampedDarkness,
+      o: [],
+    };
+    return `${baseUrl}${HASH_PREFIX}${toBase64Url(JSON.stringify(ownerOnlyPayload))}`;
+  }
+
+  const typeIndexMap = new Map(ORNAMENT_CATALOG.map((item, idx) => [item.id, idx]));
 
   const trimmed = [];
   for (const item of ornaments) {
@@ -114,11 +132,14 @@ export function encodeCompactQrShareUrl({
   for (let count = trimmed.length; count >= 0; count -= 1) {
     const payload = {
       v: 1,
-      l: VALID_LIGHT_MODES.has(lightMode) ? lightMode : 'warm',
+      l: validLight,
       s: snowEnabled ? 1 : 0,
       d: clampedDarkness,
       o: trimmed.slice(0, count),
     };
+    if (cleanOwner) {
+      payload.u = cleanOwner;
+    }
     const candidate = `${baseUrl}${HASH_PREFIX}${toBase64Url(JSON.stringify(payload))}`;
     if (candidate.length <= 250 || count === 0) {
       return candidate;
@@ -176,7 +197,10 @@ export function decodeTreeShareHash(hash) {
       });
     }
 
+    const ownerName = typeof parsed.u === 'string' ? parsed.u.trim().slice(0, 12) : '';
+
     return {
+      ownerName,
       lightMode,
       snowEnabled,
       skyDarkness,

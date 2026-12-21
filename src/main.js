@@ -5,6 +5,12 @@ import { createFairyLights } from './lights.js';
 import { createSnowSystem } from './snow.js';
 import { createMusicBox } from './audio.js';
 import { createWishService } from './wishes.js';
+import {
+  getOrCreateClientHex,
+  loadSavedIdentity,
+  validateAndNormalizeName,
+  createIdentityModal,
+} from './identity.js';
 import { createWishMeteorSystem } from './wishMeteors.js';
 import { createGreetingCard } from './greetingCard.js';
 import { createSharePosterModal } from './shareCard.js';
@@ -37,8 +43,12 @@ const musicBtn = document.getElementById('btn-music');
 const wishToggleBtn = document.getElementById('btn-wish-toggle');
 const wishCloseBtn = document.getElementById('btn-wish-close');
 const wishDrawer = document.getElementById('wish-drawer');
+const wishDrawerTitleEl = document.getElementById('wish-drawer-title');
 const wishStatusEl = document.getElementById('wish-status');
 const wishStatusTextEl = wishStatusEl?.querySelector('.wish-status-text');
+const wishFilterTabsEl = document.getElementById('wish-filter-tabs');
+const wishFilterTabBtns = Array.from(document.querySelectorAll('#wish-filter-tabs .wish-tab'));
+const wishPrivacyCaptionEl = document.getElementById('wish-privacy-caption');
 const wishForm = document.getElementById('wish-form');
 const wishTextInput = document.getElementById('wish-text');
 const wishAuthorInput = document.getElementById('wish-author');
@@ -60,6 +70,12 @@ const trayFrostBtn = document.getElementById('btn-tray-frost');
 const frostCanvasEl = document.getElementById('frost-window-canvas');
 const frostBarEl = document.getElementById('frost-window-bar');
 const skySeasonalText = document.getElementById('sky-seasonal-text');
+const identityBadgeBtn = document.getElementById('btn-identity-badge');
+const identityModalEl = document.getElementById('identity-modal');
+const visitorBannerEl = document.getElementById('visitor-banner');
+const visitorBannerTextEl = document.getElementById('visitor-banner-text');
+const visitorWriteBtn = document.getElementById('btn-visitor-write');
+const visitorGoMineBtn = document.getElementById('btn-visitor-go-mine');
 
 const wishMeteorsBtn = document.getElementById('btn-wish-meteors');
 const wishDensitySlider = document.getElementById('wish-density-slider');
@@ -160,6 +176,12 @@ scene.add(wishMeteors.group);
 
 const sharedData = decodeTreeShareHash(window.location.hash);
 
+const clientHex = getOrCreateClientHex();
+let myIdentity = loadSavedIdentity();
+let visitingOwner = null; // { name, normName, nameHex, treeData } | null
+let activeWishFilter = 'all'; // 'all' | 'received' | 'sent'
+let visitorTotalWishCount = 0;
+
 let currentWishes = [];
 
 if (skySeasonalText) {
@@ -188,7 +210,8 @@ function syncMainControlsEnabled() {
     !greetingCard.isOpen() &&
     !sharePoster.isOpen() &&
     !flipbook.isOpen() &&
-    !frostWindow.isEnabled();
+    !frostWindow.isEnabled() &&
+    !identityModal.isOpen();
 }
 
 const frostWindow = createFrostWindow({
@@ -226,6 +249,12 @@ const flipbook = createFlipbookModal({
       coordLabel: formatCoordLabel(loc.lat, loc.lon),
       ornamentCount: interaction.exportOrnaments().length,
       lightMode: fairyLights.getMode(),
+      ownerTitle: visitingOwner
+        ? `${visitingOwner.name} 的树`
+        : myIdentity
+          ? `${myIdentity.name} 的专属绘本`
+          : '',
+      isVisitorMode: Boolean(visitingOwner),
     };
   },
   onOpenChange: (open) => {
@@ -260,6 +289,7 @@ const sharePoster = createSharePosterModal({
     ornaments: interaction.exportOrnaments(),
   }),
   getTreeMeta: () => ({
+    ownerName: myIdentity?.name || '',
     ornamentCount: interaction.exportOrnaments().length,
     cityName: getSkyLocation().name,
     latestWishAuthor: currentWishes[0]?.author || '',
@@ -391,7 +421,7 @@ try {
   // Ignore storage restrictions
 }
 
-if (sharedData) {
+  if (sharedData && !sharedData.ownerName) {
   fairyLights.setMode(sharedData.lightMode);
   snow.setEnabled(sharedData.snowEnabled);
   initialDarkness = sharedData.skyDarkness;
@@ -635,24 +665,78 @@ function formatWishTime(ms) {
   return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+function getFilteredWishes(wishes) {
+  if (visitingOwner) return wishes;
+  if (activeWishFilter === 'received') return wishes.filter((w) => w.direction === 'received');
+  if (activeWishFilter === 'sent') return wishes.filter((w) => w.direction === 'sent');
+  return wishes;
+}
+
+function syncWishFilterTabs(wishes) {
+  if (!wishFilterTabsEl) return;
+  if (visitingOwner) {
+    wishFilterTabsEl.hidden = true;
+    return;
+  }
+  wishFilterTabsEl.hidden = false;
+  const receivedCount = wishes.filter((w) => w.direction === 'received').length;
+  const sentCount = wishes.filter((w) => w.direction === 'sent').length;
+  wishFilterTabBtns.forEach((btn) => {
+    const f = btn.dataset.filter;
+    btn.classList.toggle('is-active', f === activeWishFilter);
+    btn.setAttribute('aria-selected', String(f === activeWishFilter));
+    if (f === 'all') btn.textContent = `全部专属 (${wishes.length})`;
+    else if (f === 'received') btn.textContent = `写给我的 (${receivedCount})`;
+    else if (f === 'sent') btn.textContent = `我写出的 (${sentCount})`;
+  });
+}
+
 function renderWishList(wishes) {
   if (!wishListEl) return;
   wishListEl.textContent = '';
 
-  if (!wishes || wishes.length === 0) {
+  syncWishFilterTabs(wishes);
+  const filtered = getFilteredWishes(wishes);
+
+  if (!filtered || filtered.length === 0) {
     const empty = document.createElement('p');
     empty.className = 'wish-empty';
-    empty.textContent = '夜空还很安静，写下第一句冬夜愿望吧。';
+    if (visitingOwner) {
+      empty.textContent = `你还没有给「${visitingOwner.name}」写过心愿，写下第一句只给 TA 看的祝福吧。`;
+    } else if (!myIdentity) {
+      empty.textContent = '先认领你的独一无二名字，即可拥有专属私密愿望墙。';
+    } else if (activeWishFilter === 'received') {
+      empty.textContent = '暂时还没有人给你投递心愿，点击顶栏「分享」把专属二维码发给朋友吧。';
+    } else if (activeWishFilter === 'sent') {
+      empty.textContent = '你还没有通过朋友的二维码给别人写过心愿。';
+    } else {
+      empty.textContent = '专属夜空还很安静，把二维码发给朋友收祝福，或给自己留一句冬夜心愿吧。';
+    }
     wishListEl.appendChild(empty);
     return;
   }
 
-  for (const item of wishes) {
+  for (const item of filtered) {
     const row = document.createElement('article');
     row.className = 'wish-item';
     row.tabIndex = 0;
-    row.setAttribute('role', 'button');
-    row.setAttribute('aria-label', `展开 ${item.author || '匿名旅人'} 的冬夜贺卡`);
+    const isSent = item.direction === 'sent';
+    row.setAttribute(
+      'role',
+      'button'
+    );
+    row.setAttribute(
+      'aria-label',
+      isSent
+        ? `展开我写给 ${item.toName || '好友'} 的冬夜贺卡`
+        : `展开 ${item.author || '匿名旅人'} 写给我的冬夜贺卡`
+    );
+
+    const badgeEl = document.createElement('div');
+    badgeEl.className = `wish-item-badge${isSent ? ' is-sent' : ''}`;
+    badgeEl.textContent = isSent
+      ? `我写给 · ${item.toName || '好友'}`
+      : `来自 · ${item.author || '匿名旅人'}`;
 
     const textEl = document.createElement('p');
     textEl.className = 'wish-item-text';
@@ -662,13 +746,13 @@ function renderWishList(wishes) {
     metaEl.className = 'wish-item-meta';
 
     const authorSpan = document.createElement('span');
-    authorSpan.textContent = item.author || '匿名旅人';
+    authorSpan.textContent = isSent ? `署名：${item.author || '我'}` : `写给：${item.toName || myIdentity?.name || '我'}`;
 
     const timeSpan = document.createElement('span');
     timeSpan.textContent = formatWishTime(item.createdAtMs);
 
     metaEl.append(authorSpan, timeSpan);
-    row.append(textEl, metaEl);
+    row.append(badgeEl, textEl, metaEl);
     row.addEventListener('click', () => greetingCard.open(item));
     row.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' || event.key === ' ') {
@@ -679,6 +763,13 @@ function renderWishList(wishes) {
     wishListEl.appendChild(row);
   }
 }
+
+wishFilterTabBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    activeWishFilter = btn.dataset.filter || 'all';
+    renderWishList(currentWishes);
+  });
+});
 
 const wishService = createWishService({
   onStatusChange: ({ online, text }) => {
@@ -697,8 +788,240 @@ const wishService = createWishService({
   onNewRemoteWish: (wish) => {
     wishMeteors.spawnHeroWish(wish);
     triggerWishStar();
+    showToast(`收到「${wish.author || '好友'}」写给你的冬夜心愿`);
+  },
+  onMetaChange: ({ targetTotalCount }) => {
+    if (typeof targetTotalCount === 'number') {
+      visitorTotalWishCount = targetTotalCount;
+      updateVisitorBannerText();
+    }
   },
 });
+
+const identityModal = createIdentityModal({
+  modalEl: identityModalEl,
+  wishService,
+  onOpenChange: (open) => {
+    if (open) {
+      openDrawer(null);
+      greetingCard.close();
+      sharePoster.close();
+      flipbook.close();
+      frostWindow.setEnabled(false);
+      hideWishHoverTag();
+      wishMeteors.clearHover();
+      storybookProp?.setHighlighted(false);
+    }
+    syncMainControlsEnabled();
+  },
+  onIdentityConfirmed: (profile, mode) => {
+    myIdentity = profile;
+    // Clear foreign tree hash when claiming/entering own tree from direct flow
+    if (window.location.hash && !visitingOwner) {
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+    }
+    applyRouteAndIdentityState({ skipAutoModal: true });
+    showToast(
+      mode === 'claim'
+        ? `已认领专属圣诞树「${profile.name}」`
+        : `欢迎回到「${profile.name}」的专属圣诞树`
+    );
+  },
+});
+
+function updateVisitorBannerText() {
+  if (!visitingOwner || !visitorBannerTextEl) return;
+  const countSuffix =
+    visitorTotalWishCount > 0 ? ` · 已有 ${visitorTotalWishCount} 份祝福封存` : '';
+  visitorBannerTextEl.textContent = `正在拜访「${visitingOwner.name}」的圣诞树${countSuffix}`;
+}
+
+function clearShareHash() {
+  if (window.location.hash) {
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+  }
+}
+
+function applyRouteAndIdentityState({ skipAutoModal = false } = {}) {
+  const parsedHash = decodeTreeShareHash(window.location.hash);
+  let targetOwner = null;
+
+  if (parsedHash?.ownerName) {
+    const valid = validateAndNormalizeName(parsedHash.ownerName);
+    if (valid.ok && (!myIdentity || valid.normName !== myIdentity.normName)) {
+      targetOwner = {
+        name: valid.displayName,
+        normName: valid.normName,
+        nameHex: valid.nameHex,
+        treeData: parsedHash,
+      };
+    }
+  }
+
+  if (targetOwner) {
+    // Visitor Mode: viewing someone else's exclusive QR link
+    visitingOwner = targetOwner;
+    visitorTotalWishCount = 0;
+    document.body.classList.add('is-visitor-mode');
+    dismissMeteorGuide(false);
+
+    if (visitorBannerEl) visitorBannerEl.hidden = false;
+    updateVisitorBannerText();
+    if (visitorGoMineBtn) {
+      visitorGoMineBtn.textContent = myIdentity ? `回到我的树（${myIdentity.name}）` : '创建/进入我的树';
+    }
+    if (identityBadgeBtn) {
+      identityBadgeBtn.textContent = myIdentity ? `我的树 · ${myIdentity.name}` : '认领专属圣诞树';
+    }
+
+    fairyLights.setMode(targetOwner.treeData.lightMode);
+    snow.setEnabled(targetOwner.treeData.snowEnabled);
+    setSkyDarkness(targetOwner.treeData.skyDarkness);
+    syncAtmosphereUI();
+    syncSkyPanelUI();
+
+    interaction.setOwnerScope(null, { visitorOrnaments: targetOwner.treeData.ornaments });
+    wishToggleBtn.textContent = '送祝福';
+    if (wishDrawerTitleEl) wishDrawerTitleEl.textContent = `写给「${targetOwner.name}」的心愿`;
+    if (wishTextInput) {
+      wishTextInput.placeholder = `写下一句只给「${targetOwner.name}」的冬夜心愿（仅你与树主可见）…`;
+    }
+    if (wishAuthorInput) {
+      wishAuthorInput.value = myIdentity?.name || '';
+    }
+    if (wishPrivacyCaptionEl) {
+      wishPrivacyCaptionEl.textContent = `这里仅显示你写给「${targetOwner.name}」的心愿，其他访客无法互看`;
+    }
+
+    wishService.setScope({
+      mode: 'visitor',
+      targetName: targetOwner.name,
+      targetHex: targetOwner.nameHex,
+      myIdentity,
+      clientHex,
+    });
+    return;
+  }
+
+  // Owner Mode or Guest Mode
+  visitingOwner = null;
+  document.body.classList.remove('is-visitor-mode');
+  if (visitorBannerEl) visitorBannerEl.hidden = true;
+
+  if (myIdentity) {
+    if (parsedHash?.ownerName) {
+      clearShareHash();
+    }
+    if (identityBadgeBtn) identityBadgeBtn.textContent = `我的树 · ${myIdentity.name}`;
+    wishToggleBtn.textContent = '许愿';
+    if (wishDrawerTitleEl) wishDrawerTitleEl.textContent = `${myIdentity.name} 的愿望墙`;
+    if (wishTextInput) {
+      wishTextInput.placeholder = '写一句留给自己的冬夜心愿，或分享二维码收好友祝福…';
+    }
+    if (wishAuthorInput) {
+      wishAuthorInput.value = myIdentity.name;
+    }
+    if (wishPrivacyCaptionEl) {
+      wishPrivacyCaptionEl.textContent = '仅展示写给你的心愿与你写给他人的心愿，他人不可见';
+    }
+
+    interaction.setOwnerScope(myIdentity.nameHex);
+    wishService.setScope({
+      mode: 'owner',
+      myIdentity,
+      clientHex,
+    });
+
+    // If this device has no ornaments saved for this name, hydrate from owner's latest cloud snapshot
+    wishService.fetchOwnerTreeSnapshot(myIdentity.nameHex).then((snap) => {
+      if (!snap || visitingOwner || !myIdentity) return;
+      if (snap.l) fairyLights.setMode(snap.l);
+      if (typeof snap.s === 'number') snow.setEnabled(snap.s !== 0);
+      if (typeof snap.d === 'number') setSkyDarkness(Math.max(0, Math.min(100, snap.d)) / 100);
+      syncAtmosphereUI();
+      syncSkyPanelUI();
+      if (Array.isArray(snap.o)) {
+        const mapped = snap.o
+          .filter((t) => Array.isArray(t) && t.length >= 7)
+          .map(([typeIdx, x, y, z, nx, ny, nz, spin = 0]) => {
+            const cfg = ORNAMENT_CATALOG[typeIdx];
+            if (!cfg) return null;
+            return {
+              type: cfg.id,
+              position: [x, y, z],
+              normal: [nx, ny, nz],
+              spin,
+              targetScale: cfg.defaultScale,
+            };
+          })
+          .filter(Boolean);
+        interaction.importCloudOrnamentsIfEmpty(mapped);
+      }
+    });
+  } else {
+    if (identityBadgeBtn) identityBadgeBtn.textContent = '认领专属圣诞树';
+    wishToggleBtn.textContent = '许愿';
+    if (wishDrawerTitleEl) wishDrawerTitleEl.textContent = '冬夜愿望墙';
+    if (wishPrivacyCaptionEl) {
+      wishPrivacyCaptionEl.textContent = '认领独一无二的名字后，拥有专属私密心愿墙';
+    }
+
+    interaction.setOwnerScope(null);
+    wishService.setScope({ mode: 'guest', clientHex });
+
+    if (!skipAutoModal && !sessionStorage.getItem('ncuaix_id_prompted_v1')) {
+      sessionStorage.setItem('ncuaix_id_prompted_v1', '1');
+      window.setTimeout(() => {
+        if (!myIdentity && !visitingOwner && !identityModal.isOpen() && !greetingCard.isOpen()) {
+          identityModal.open({
+            initialMode: 'claim',
+            reasonText: '先认领一个全网唯一的名字，创建只属于你的冬夜圣诞树与专属分享二维码',
+          });
+        }
+      }, 900);
+    }
+  }
+}
+
+identityBadgeBtn?.addEventListener('click', () => {
+  if (myIdentity) {
+    identityModal.open({
+      initialMode: 'enter',
+      prefillName: myIdentity.name,
+      reasonText: `当前正位于「${myIdentity.name}」的专属树。输入其他名字可切换，或切到「认领新名字」新建。`,
+    });
+  } else {
+    identityModal.open({ initialMode: 'claim' });
+  }
+});
+
+visitorWriteBtn?.addEventListener('click', () => {
+  openDrawer('wish');
+  window.setTimeout(() => wishTextInput?.focus(), 220);
+});
+
+visitorGoMineBtn?.addEventListener('click', () => {
+  if (myIdentity) {
+    clearShareHash();
+    applyRouteAndIdentityState({ skipAutoModal: true });
+    showToast(`已回到「${myIdentity.name}」的专属圣诞树`);
+  } else {
+    identityModal.open({
+      initialMode: 'claim',
+      reasonText: '创建或输入你的独一无二名字，进入属于你自己的圣诞树界面',
+      onSuccess: () => {
+        clearShareHash();
+        applyRouteAndIdentityState({ skipAutoModal: true });
+      },
+    });
+  }
+});
+
+window.addEventListener('hashchange', () => {
+  applyRouteAndIdentityState({ skipAutoModal: true });
+});
+
+applyRouteAndIdentityState();
 
 wishTextInput?.addEventListener('input', () => {
   const len = wishTextInput.value.length;
@@ -723,7 +1046,15 @@ wishForm?.addEventListener('submit', async (event) => {
   wishSubmitBtn.textContent = '放飞愿望';
 
   if (!result.ok) {
-    showToast(result.error || '愿望提交失败');
+    if (result.code === 'NEED_IDENTITY') {
+      openDrawer(null);
+      identityModal.open({
+        initialMode: 'claim',
+        reasonText: '先认领你的独一无二名字，再写下专属冬夜心愿',
+      });
+      return;
+    }
+    showToast(result.error || '心愿提交失败');
     return;
   }
 
@@ -742,9 +1073,11 @@ wishForm?.addEventListener('submit', async (event) => {
   }
 
   showToast(
-    result.mode === 'cloud'
-      ? '愿望已同步至云端，轻点夜空流星可展开贺卡'
-      : '愿望已留存，轻点夜空流星可展开贺卡'
+    visitingOwner
+      ? `已私密寄给「${visitingOwner.name}」，仅你与 TA 可见`
+      : result.mode === 'cloud'
+        ? '愿望已同步至你的专属云端'
+        : '愿望已留存至你的专属空间'
   );
 });
 
@@ -1073,7 +1406,74 @@ musicBtn.addEventListener('click', async () => {
   showToast(next ? '已开启圣诞八音盒' : '已暂停八音盒');
 });
 
+function buildCompactOwnerSnapshot() {
+  const typeIndexMap = new Map(ORNAMENT_CATALOG.map((item, idx) => [item.id, idx]));
+  const o = interaction
+    .exportOrnaments()
+    .slice(0, 18)
+    .map((item) => {
+      const idx = typeIndexMap.get(item.type);
+      if (idx === undefined) return null;
+      return [
+        idx,
+        Math.round(item.position[0] * 100) / 100,
+        Math.round(item.position[1] * 100) / 100,
+        Math.round(item.position[2] * 100) / 100,
+        Math.round(item.normal[0] * 100) / 100,
+        Math.round(item.normal[1] * 100) / 100,
+        Math.round(item.normal[2] * 100) / 100,
+        Math.round((item.spin ?? 0) * 100) / 100,
+      ];
+    })
+    .filter(Boolean);
+  return {
+    l: fairyLights.getMode(),
+    s: snow.isEnabled() ? 1 : 0,
+    d: Math.round(getSkyDarkness() * 100),
+    o,
+  };
+}
+
 function handleShare() {
+  if (visitingOwner) {
+    if (myIdentity) {
+      clearShareHash();
+      applyRouteAndIdentityState({ skipAutoModal: true });
+      wishService.saveOwnerTreeSnapshot(myIdentity.nameHex, buildCompactOwnerSnapshot());
+      sharePoster.open();
+      showToast(`已切回「${myIdentity.name}」的树，正在生成你的专属分享二维码`);
+    } else {
+      identityModal.open({
+        initialMode: 'claim',
+        reasonText: '先认领你自己的独一无二名字，再生成属于你的专属分享二维码',
+        onSuccess: () => {
+          clearShareHash();
+          applyRouteAndIdentityState({ skipAutoModal: true });
+          if (myIdentity) {
+            wishService.saveOwnerTreeSnapshot(myIdentity.nameHex, buildCompactOwnerSnapshot());
+          }
+          sharePoster.open();
+        },
+      });
+    }
+    return;
+  }
+
+  if (!myIdentity) {
+    identityModal.open({
+      initialMode: 'claim',
+      reasonText: '先认领一个独一无二的名字，生成属于你的专属分享二维码',
+      onSuccess: () => {
+        if (myIdentity) {
+          wishService.saveOwnerTreeSnapshot(myIdentity.nameHex, buildCompactOwnerSnapshot());
+        }
+        sharePoster.open();
+      },
+    });
+    return;
+  }
+
+  wishService.saveOwnerTreeSnapshot(myIdentity.nameHex, buildCompactOwnerSnapshot());
   sharePoster.open();
 }
 
@@ -1107,6 +1507,7 @@ function toggleCleanMode(forceHidden) {
     greetingCard.close();
     sharePoster.close();
     flipbook.close();
+    identityModal.close();
     hideWishHoverTag();
     dismissMeteorGuide(true);
   }
@@ -1146,7 +1547,9 @@ window.addEventListener('keydown', (event) => {
     event.preventDefault();
     interaction.undo();
   } else if (event.key === 'Escape') {
-    if (sharePoster.isOpen()) {
+    if (identityModal.isOpen()) {
+      identityModal.close();
+    } else if (sharePoster.isOpen()) {
       sharePoster.close();
     } else if (flipbook.isOpen()) {
       flipbook.close();
