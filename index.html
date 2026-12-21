@@ -39,7 +39,7 @@
           type="button"
           title="打开天穹与灯火设置"
         >
-          <span id="sky-location-text">南昌 · 28.7°N 115.9°E</span>
+          <span id="sky-location-text">重庆 · 29.6°N 106.6°E</span>
           <span class="meta-sep" aria-hidden="true">·</span>
           <span class="meta-count"><strong id="ornament-count">0</strong> 件</span>
           <span class="meta-sep meta-seasonal" aria-hidden="true">·</span>
@@ -507,16 +507,31 @@
 
         <div class="share-poster-controls">
           <div class="share-poster-fields">
-            <label class="share-field">
-              <span>署名</span>
-              <input
-                id="share-nickname-input"
-                class="share-field-input"
-                type="text"
-                maxlength="12"
-                placeholder="冬夜旅人"
-              />
-            </label>
+            <div class="share-poster-row-2col">
+              <label class="share-field">
+                <span>署名</span>
+                <input
+                  id="share-nickname-input"
+                  class="share-field-input"
+                  type="text"
+                  maxlength="12"
+                  placeholder="冬夜旅人"
+                />
+              </label>
+              <label class="share-field">
+                <span class="share-field-label-row">
+                  <span>所在地</span>
+                  <button id="btn-share-locate" class="share-locate-btn" type="button">定位</button>
+                </span>
+                <input
+                  id="share-city-input"
+                  class="share-field-input"
+                  type="text"
+                  maxlength="10"
+                  placeholder="如：重庆"
+                />
+              </label>
+            </div>
             <label class="share-field">
               <span>寄语</span>
               <input

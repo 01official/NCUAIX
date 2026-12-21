@@ -1,13 +1,15 @@
 const DEG2RAD = Math.PI / 180;
 const RAD2DEG = 180 / Math.PI;
 
-// Preset viewing locations (Nanchang default, plus northern/international/southern-hemisphere presets)
+// Preset viewing locations (Chongqing default, plus major Chinese/global/southern-hemisphere presets)
 export const CITY_PRESETS = [
-  { id: 'nanchang', name: '南昌（默认）', lat: 28.68, lon: 115.86 },
+  { id: 'chongqing', name: '重庆', lat: 29.56, lon: 106.55 },
   { id: 'beijing', name: '北京', lat: 39.9, lon: 116.4 },
+  { id: 'shanghai', name: '上海', lat: 31.23, lon: 121.47 },
+  { id: 'guangzhou', name: '广州', lat: 23.13, lon: 113.26 },
+  { id: 'nanchang', name: '南昌', lat: 28.68, lon: 115.86 },
   { id: 'mohe', name: '漠河（极北）', lat: 52.97, lon: 122.54 },
   { id: 'tokyo', name: '东京', lat: 35.68, lon: 139.69 },
-  { id: 'london', name: '伦敦', lat: 51.51, lon: -0.13 },
   { id: 'sydney', name: '悉尼（南半球）', lat: -33.87, lon: 151.21 },
 ];
 

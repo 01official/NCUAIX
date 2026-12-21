@@ -18,6 +18,14 @@ import { createFlipbookModal } from './flipbook3d.js';
 import { createFrostWindow } from './frostWindow.js';
 import { getSeasonalCountdown } from './seasonal.js';
 import { CITY_PRESETS, formatCoordLabel } from './starCatalog.js';
+import {
+  cleanCityDisplayName,
+  findKnownCityByName,
+  detectLocationByGps,
+  silentStartupLocate,
+  loadSavedLocation,
+  saveLocation,
+} from './geolocation.js';
 import { decodeTreeShareHash } from './share.js';
 import { ORNAMENT_CATALOG, getOrnamentConfig } from './ornaments.js';
 import { renderOrnamentThumbnails } from './ornamentPreview.js';
@@ -294,6 +302,39 @@ const sharePoster = createSharePosterModal({
     cityName: getSkyLocation().name,
     latestWishAuthor: currentWishes[0]?.author || '',
   }),
+  onCityChange: (typedName) => {
+    userManuallyChangedLocation = true;
+    const clean = cleanCityDisplayName(typedName);
+    if (!clean) return;
+    const known = findKnownCityByName(clean);
+    if (known) {
+      const matchedPreset = CITY_PRESETS.find((c) => cleanCityDisplayName(c.name) === known.name);
+      activeCityId = matchedPreset ? matchedPreset.id : 'custom-manual';
+      applyResolvedLocation({ ...known, source: 'manual' }, { persist: true });
+    } else {
+      const cur = getSkyLocation();
+      activeCityId = 'custom-manual';
+      applyResolvedLocation(
+        { name: clean, lat: cur.lat, lon: cur.lon, source: 'manual' },
+        { persist: true }
+      );
+    }
+  },
+  onRequestLocate: async () => {
+    const res = await detectLocationByGps();
+    if (!res.ok) {
+      showToast(res.error || '未获取到定位权限，可手动输入所在地');
+      return '';
+    }
+    userManuallyChangedLocation = true;
+    const matchedPreset = CITY_PRESETS.find(
+      (c) => cleanCityDisplayName(c.name) === res.location.name
+    );
+    activeCityId = matchedPreset ? matchedPreset.id : 'custom-gps';
+    applyResolvedLocation(res.location, { persist: false });
+    showToast(`已定位至「${res.location.name}」`);
+    return res.location.name;
+  },
   onNotify: showToast,
   onOpenChange: (open) => {
     if (open) {
@@ -432,7 +473,19 @@ try {
 setSkyDarkness(initialDarkness);
 
 let activeCityId = CITY_PRESETS[0].id;
+let userManuallyChangedLocation = false;
 const cityButtons = [];
+
+function applyResolvedLocation(loc, { persist = false } = {}) {
+  if (!loc) return;
+  const cleanName = cleanCityDisplayName(loc.name) || loc.name;
+  const normalized = { name: cleanName, lat: loc.lat, lon: loc.lon, source: loc.source || 'manual' };
+  const matchedPreset = CITY_PRESETS.find((c) => cleanCityDisplayName(c.name) === cleanName);
+  if (matchedPreset) activeCityId = matchedPreset.id;
+  setSkyLocation(normalized);
+  if (persist) saveLocation(normalized);
+  syncSkyPanelUI();
+}
 
 function renderCityGrid() {
   CITY_PRESETS.forEach((city) => {
@@ -444,10 +497,14 @@ function renderCityGrid() {
     btn.classList.toggle('is-active', city.id === activeCityId);
 
     btn.addEventListener('click', () => {
+      userManuallyChangedLocation = true;
       activeCityId = city.id;
-      setSkyLocation(city);
-      syncSkyPanelUI();
-      showToast(`已切换至「${city.name}」此刻星空`);
+      const cleanName = cleanCityDisplayName(city.name);
+      applyResolvedLocation(
+        { name: cleanName, lat: city.lat, lon: city.lon, source: 'manual' },
+        { persist: true }
+      );
+      showToast(`已切换至「${cleanName}」此刻星空`);
     });
 
     cityButtons.push(btn);
@@ -461,7 +518,7 @@ function syncSkyPanelUI() {
   skyDarknessVal.textContent = `${pct}%`;
 
   const loc = getSkyLocation();
-  const shortName = loc.name.replace('（默认）', '');
+  const shortName = cleanCityDisplayName(loc.name) || loc.name;
   skyLocationText.textContent = `${shortName} · ${formatCoordLabel(loc.lat, loc.lon)}`;
 
   const showLines = areConstellationsVisible();
@@ -481,7 +538,17 @@ function syncToggleRow(btn, isOn) {
 }
 
 renderCityGrid();
-syncSkyPanelUI();
+const savedLoc = loadSavedLocation();
+if (savedLoc) {
+  applyResolvedLocation(savedLoc, { persist: false });
+} else {
+  syncSkyPanelUI();
+  silentStartupLocate().then((res) => {
+    if (res.ok && !userManuallyChangedLocation) {
+      applyResolvedLocation(res.location, { persist: true });
+    }
+  });
+}
 
 let activeDrawerName = null; // 'control' | 'wish' | null
 
@@ -1205,36 +1272,26 @@ skyDarknessSlider.addEventListener('input', () => {
   }
 });
 
-geolocateBtn.addEventListener('click', () => {
-  if (!navigator.geolocation) {
-    showToast('当前浏览器不支持定位，可在下方选择城市');
+geolocateBtn.addEventListener('click', async () => {
+  geolocateBtn.disabled = true;
+  geolocateBtn.textContent = '正在获取城市…';
+
+  const res = await detectLocationByGps();
+  geolocateBtn.disabled = false;
+  geolocateBtn.textContent = '定位此刻头顶星空';
+
+  if (!res.ok) {
+    showToast(res.error || '未获取到定位权限，可在下方选择城市观星');
     return;
   }
 
-  geolocateBtn.disabled = true;
-  geolocateBtn.textContent = '正在获取坐标…';
-
-  navigator.geolocation.getCurrentPosition(
-    (pos) => {
-      // Round coordinates to 1 decimal place (~11 km) for user privacy
-      const lat = Math.round(pos.coords.latitude * 10) / 10;
-      const lon = Math.round(pos.coords.longitude * 10) / 10;
-
-      activeCityId = 'custom-gps';
-      setSkyLocation({ lat, lon, name: '当前位置' });
-      syncSkyPanelUI();
-
-      geolocateBtn.disabled = false;
-      geolocateBtn.textContent = '定位此刻头顶星空';
-      showToast('已同步你此刻头顶的真实星空');
-    },
-    () => {
-      geolocateBtn.disabled = false;
-      geolocateBtn.textContent = '定位此刻头顶星空';
-      showToast('未获取到定位权限，可在下方选择城市观星');
-    },
-    { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 }
+  userManuallyChangedLocation = true;
+  const matchedPreset = CITY_PRESETS.find(
+    (c) => cleanCityDisplayName(c.name) === res.location.name
   );
+  activeCityId = matchedPreset ? matchedPreset.id : 'custom-gps';
+  applyResolvedLocation(res.location, { persist: false });
+  showToast(`已定位至「${res.location.name}」此刻头顶星空`);
 });
 
 constellationsBtn.addEventListener('click', () => {

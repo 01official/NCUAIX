@@ -1437,9 +1437,39 @@ body.ui-hidden .meteor-guide {
 }
 
 .share-poster-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.share-poster-row-2col {
   display: grid;
-  grid-template-columns: 0.85fr 1.15fr;
+  grid-template-columns: 1fr 1fr;
   gap: 8px;
+}
+
+.share-field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.share-locate-btn {
+  appearance: none;
+  border: 0;
+  border-bottom: 1px solid rgba(223, 193, 139, 0.45);
+  background: transparent;
+  padding: 0 1px;
+  font-family: var(--font-editorial);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--champagne);
+  cursor: pointer;
+}
+
+.share-locate-btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
 }
 
 .share-field {
@@ -2073,7 +2103,6 @@ body.ui-hidden .visitor-banner {
   }
 
   .share-poster-fields {
-    grid-template-columns: 1fr;
     gap: 6px;
   }
 

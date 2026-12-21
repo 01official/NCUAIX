@@ -1,5 +1,6 @@
 import QRCode from 'qrcode';
 import { encodeCompactQrShareUrl, encodeTreeShareUrl } from './share.js';
+import { cleanCityDisplayName } from './geolocation.js';
 
 const POSTER_W = 900;
 const POSTER_H = 1600;
@@ -433,13 +434,11 @@ async function renderSharePoster({
   // Archival footer
   ctx.fillStyle = '#9a8368';
   ctx.font = '500 19px "Cormorant Garamond", "Noto Serif SC", serif';
-  const cleanCity = (cityName || '冬夜星空').replace('（默认）', '');
-  ctx.fillText(
-    `WINTER PINE · ${cleanCity} · 已挂 ${ornamentCount ?? 0} 件挂饰`,
-    textX,
-    cardY + 234,
-    maxTextW,
-  );
+  const cleanCity = cleanCityDisplayName(cityName);
+  const footerText = cleanCity
+    ? `WINTER PINE · ${cleanCity} · 已挂 ${ornamentCount ?? 0} 件挂饰`
+    : `WINTER PINE · 已挂 ${ornamentCount ?? 0} 件挂饰`;
+  ctx.fillText(footerText, textX, cardY + 234, maxTextW);
   ctx.restore();
 
   return canvas;
@@ -453,6 +452,8 @@ export function createSharePosterModal({
   captureSceneCanvas,
   getSharePayload,
   getTreeMeta,
+  onCityChange,
+  onRequestLocate,
   onNotify,
   onOpenChange,
 }) {
@@ -469,6 +470,8 @@ export function createSharePosterModal({
   const previewImgEl = modalEl.querySelector('#share-poster-img');
   const loadingEl = modalEl.querySelector('#share-poster-loading');
   const nicknameInput = modalEl.querySelector('#share-nickname-input');
+  const cityInput = modalEl.querySelector('#share-city-input');
+  const locateBtn = modalEl.querySelector('#btn-share-locate');
   const taglineInput = modalEl.querySelector('#share-tagline-input');
   const includeOrnamentsBtn = modalEl.querySelector('#btn-share-include-ornaments');
   const saveBtn = modalEl.querySelector('#btn-share-save');
@@ -489,6 +492,7 @@ export function createSharePosterModal({
   })();
 
   let nickname = typeof prefs.nickname === 'string' ? prefs.nickname : '';
+  let cityOverride = typeof prefs.city === 'string' ? prefs.city : '';
   let tagline = typeof prefs.tagline === 'string' ? prefs.tagline : DEFAULT_TAGLINE;
   let includeOrnaments = prefs.includeOrnaments !== false;
 
@@ -502,7 +506,7 @@ export function createSharePosterModal({
     try {
       localStorage.setItem(
         PREFS_STORAGE_KEY,
-        JSON.stringify({ nickname, tagline, includeOrnaments }),
+        JSON.stringify({ nickname, city: cityOverride, tagline, includeOrnaments }),
       );
     } catch {
       // ignore storage errors
@@ -551,7 +555,7 @@ export function createSharePosterModal({
       nickname: ownerName || nickname || meta.latestWishAuthor || DEFAULT_NICKNAME,
       tagline,
       ornamentCount: meta.ornamentCount ?? payload.ornaments?.length ?? 0,
-      cityName: meta.cityName,
+      cityName: cityOverride !== '' ? cityOverride : meta.cityName,
     });
 
     if (seq !== renderSeq || !isOpenState) return;
@@ -588,6 +592,11 @@ export function createSharePosterModal({
       nicknameInput.value = nickname;
       nicknameInput.readOnly = Boolean(ownerName);
       nicknameInput.title = ownerName ? '专属唯一名字' : '';
+    }
+    const metaCityClean = cleanCityDisplayName(meta.cityName);
+    cityOverride = metaCityClean || cityOverride;
+    if (cityInput) {
+      cityInput.value = cityOverride;
     }
     if (taglineInput) taglineInput.value = tagline;
     syncIncludeButton();
@@ -669,6 +678,31 @@ export function createSharePosterModal({
     nickname = nicknameInput.value.slice(0, 12);
     savePrefs();
     scheduleRefresh();
+  });
+
+  cityInput?.addEventListener('input', () => {
+    cityOverride = cityInput.value.slice(0, 10);
+    savePrefs();
+    onCityChange?.(cityOverride);
+    scheduleRefresh();
+  });
+
+  locateBtn?.addEventListener('click', async () => {
+    if (!onRequestLocate || locateBtn.disabled) return;
+    locateBtn.disabled = true;
+    locateBtn.textContent = '定位中…';
+    try {
+      const resolvedCity = await onRequestLocate();
+      if (resolvedCity) {
+        cityOverride = cleanCityDisplayName(resolvedCity) || resolvedCity;
+        if (cityInput) cityInput.value = cityOverride;
+        savePrefs();
+        await refreshPoster();
+      }
+    } finally {
+      locateBtn.disabled = false;
+      locateBtn.textContent = '定位';
+    }
   });
 
   taglineInput?.addEventListener('input', () => {
