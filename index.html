@@ -39,6 +39,8 @@
           <span id="sky-location-text">南昌 · 28.7°N 115.9°E</span>
           <span class="meta-sep" aria-hidden="true">·</span>
           <span class="meta-count"><strong id="ornament-count">0</strong> 件</span>
+          <span class="meta-sep meta-seasonal" aria-hidden="true">·</span>
+          <span id="sky-seasonal-text" class="meta-seasonal">距平安夜 3 天</span>
         </button>
       </div>
 
@@ -51,6 +53,9 @@
           aria-expanded="false"
         >
           许愿
+        </button>
+        <button id="btn-flipbook" class="nav-link" type="button">
+          绘本
         </button>
         <button id="btn-share" class="nav-link" type="button">
           分享
@@ -130,6 +135,10 @@
             <button id="btn-aurora" class="toggle-row is-on" type="button">
               <span>极光天幕</span>
               <span class="toggle-state">开</span>
+            </button>
+            <button id="btn-frost-window" class="toggle-row" type="button">
+              <span>冬窗凝霜</span>
+              <span class="toggle-state">关</span>
             </button>
             <button id="btn-music" class="toggle-row" type="button">
               <span>圣诞八音盒</span>
@@ -289,6 +298,10 @@
           <div class="drawer-label-row">
             <span class="drawer-label">夜空回响</span>
             <div class="wish-drawer-tools">
+              <button id="btn-wish-drawer-book" class="inline-text-btn" type="button">
+                星愿绘本
+              </button>
+              <span class="util-sep" aria-hidden="true">/</span>
               <button id="btn-wish-drawer-poster" class="inline-text-btn" type="button">
                 生成海报
               </button>
@@ -324,11 +337,25 @@
         <button id="btn-clear" class="util-link util-danger" type="button">清空</button>
         <span class="util-sep" aria-hidden="true">/</span>
         <button id="btn-reset-view" class="util-link" type="button">回正</button>
+        <span class="util-sep" aria-hidden="true">/</span>
+        <button id="btn-tray-frost" class="util-link" type="button">凝霜</button>
       </div>
       <p id="gesture-hint" class="gesture-hint">
         拖拽环视 · 轻点松枝挂饰 · 点流星拆贺卡或许愿
       </p>
     </footer>
+
+    <canvas id="frost-window-canvas" class="frost-window-canvas" hidden></canvas>
+    <div id="frost-window-bar" class="frost-window-bar" aria-hidden="true" hidden>
+      <p class="frost-window-caption">指尖轻拭寒窗霜花 · 透出冬夜星树</p>
+      <div class="frost-window-actions">
+        <button id="btn-frost-breathe" class="util-link" type="button">呵气重凝</button>
+        <span class="util-sep" aria-hidden="true">/</span>
+        <button id="btn-frost-save" class="util-link" type="button">保存窗景</button>
+        <span class="util-sep" aria-hidden="true">/</span>
+        <button id="btn-frost-close" class="util-link" type="button">推窗退出</button>
+      </div>
+    </div>
 
     <div id="wish-hover-tag" class="wish-hover-tag" aria-hidden="true"></div>
 
@@ -377,6 +404,49 @@
             <button id="btn-card-fold" class="card-write-btn" type="button">拆封翻开</button>
             <button id="btn-card-write" class="card-write-btn" type="button">我也写一张</button>
             <button id="btn-card-close" class="wish-card-close" type="button" aria-label="关闭贺卡">
+              收起
+            </button>
+          </div>
+        </footer>
+      </div>
+    </div>
+
+    <div
+      id="flipbook-modal"
+      class="wish-card-modal flipbook-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="flipbook-title"
+      aria-hidden="true"
+    >
+      <div class="wish-card-backdrop" aria-hidden="true"></div>
+      <div class="card3d-shell flipbook-shell">
+        <span id="flipbook-title" class="sr-only">冬夜星愿 3D 翻页绘本</span>
+        <nav id="flipbook-chapters" class="flipbook-chapters" aria-label="绘本章节">
+          <button type="button" class="book-chapter-btn is-active" data-sheet="0">封面</button>
+          <button type="button" class="book-chapter-btn" data-sheet="1">序章</button>
+          <button type="button" class="book-chapter-btn" data-sheet="2">星辰历</button>
+          <button type="button" class="book-chapter-btn" data-sheet="3">心愿集</button>
+          <button type="button" class="book-chapter-btn" data-sheet="5">乐章</button>
+          <button type="button" class="book-chapter-btn" data-sheet="6">藏书票</button>
+        </nav>
+        <div id="flipbook-stage" class="card3d-stage flipbook-stage">
+          <canvas id="flipbook-canvas" class="card3d-canvas"></canvas>
+          <div id="flipbook-loading" class="card3d-loading" hidden>正在装帧冬夜星愿绘本…</div>
+        </div>
+        <p id="flipbook-hint" class="card3d-hint">
+          轻点书页或左右滑动翻阅 · 拖拽可 360° 赏析立体弧度书页与烫金书脊
+        </p>
+        <footer class="gcard-controls flipbook-controls">
+          <div class="wish-card-nav">
+            <span id="flipbook-page-indicator" class="wish-card-index">封面 · 共 7 折</span>
+            <button id="btn-book-prev" class="card-nav-btn" type="button">上一页</button>
+            <span class="card-nav-sep" aria-hidden="true">/</span>
+            <button id="btn-book-next" class="card-nav-btn" type="button">下一页</button>
+          </div>
+          <div class="wish-card-actions">
+            <button id="btn-book-write" class="card-write-btn" type="button">写进绘本</button>
+            <button id="btn-book-close" class="wish-card-close" type="button" aria-label="合上绘本">
               收起
             </button>
           </div>

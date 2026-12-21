@@ -8,6 +8,9 @@ import { createWishService } from './wishes.js';
 import { createWishMeteorSystem } from './wishMeteors.js';
 import { createGreetingCard } from './greetingCard.js';
 import { createSharePosterModal } from './shareCard.js';
+import { createFlipbookModal } from './flipbook3d.js';
+import { createFrostWindow } from './frostWindow.js';
+import { getSeasonalCountdown } from './seasonal.js';
 import { CITY_PRESETS, formatCoordLabel } from './starCatalog.js';
 import { decodeTreeShareHash } from './share.js';
 import { ORNAMENT_CATALOG, getOrnamentConfig } from './ornaments.js';
@@ -43,12 +46,20 @@ const wishCharCountEl = document.getElementById('wish-char-count');
 const wishSubmitBtn = document.getElementById('btn-wish-submit');
 const wishListEl = document.getElementById('wish-list');
 const wishDrawerPosterBtn = document.getElementById('btn-wish-drawer-poster');
+const wishDrawerBookBtn = document.getElementById('btn-wish-drawer-book');
 const wishDrawerShowerBtn = document.getElementById('btn-wish-drawer-shower');
 const wishDrawerTuneBtn = document.getElementById('btn-wish-drawer-tune');
 
 const wishHoverTag = document.getElementById('wish-hover-tag');
 const wishCardModal = document.getElementById('wish-card-modal');
+const flipbookModal = document.getElementById('flipbook-modal');
 const sharePosterModal = document.getElementById('share-poster-modal');
+const flipbookBtn = document.getElementById('btn-flipbook');
+const frostWindowBtn = document.getElementById('btn-frost-window');
+const trayFrostBtn = document.getElementById('btn-tray-frost');
+const frostCanvasEl = document.getElementById('frost-window-canvas');
+const frostBarEl = document.getElementById('frost-window-bar');
+const skySeasonalText = document.getElementById('sky-seasonal-text');
 
 const wishMeteorsBtn = document.getElementById('btn-wish-meteors');
 const wishDensitySlider = document.getElementById('wish-density-slider');
@@ -130,7 +141,7 @@ const {
   captureScreenshot,
 } = createScene(appContainer);
 
-const { treeGroup, foliageMeshes, topStar } = createChristmasTree();
+const { treeGroup, foliageMeshes, topStar, storybookProp } = createChristmasTree();
 scene.add(treeGroup);
 
 const fairyLights = createFairyLights();
@@ -151,9 +162,90 @@ const sharedData = decodeTreeShareHash(window.location.hash);
 
 let currentWishes = [];
 
+if (skySeasonalText) {
+  skySeasonalText.textContent = getSeasonalCountdown().shortLabel;
+}
+
+const storybookRaycaster = new THREE.Raycaster();
+const storybookPointer = new THREE.Vector2();
+
+function hitTestStorybookProp(event) {
+  if (!event || !storybookProp?.hitMesh) return false;
+  const rect = renderer.domElement.getBoundingClientRect();
+  if (!rect.width || !rect.height) return false;
+  storybookPointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+  storybookPointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+  storybookRaycaster.setFromCamera(storybookPointer, camera);
+  return storybookRaycaster.intersectObject(storybookProp.hitMesh, false).length > 0;
+}
+
 function hideWishHoverTag() {
   wishHoverTag?.classList.remove('is-visible');
 }
+
+function syncMainControlsEnabled() {
+  controls.enabled =
+    !greetingCard.isOpen() &&
+    !sharePoster.isOpen() &&
+    !flipbook.isOpen() &&
+    !frostWindow.isEnabled();
+}
+
+const frostWindow = createFrostWindow({
+  canvasEl: frostCanvasEl,
+  barEl: frostBarEl,
+  captureSceneCanvas: () => {
+    renderFrame();
+    return renderer.domElement;
+  },
+  onNotify: showToast,
+  onOpenChange: (enabled) => {
+    document.body.classList.toggle('frost-active', enabled);
+    if (frostWindowBtn) syncToggleRow(frostWindowBtn, enabled);
+    if (enabled) {
+      openDrawer(null);
+      greetingCard.close();
+      sharePoster.close();
+      flipbook.close();
+      hideWishHoverTag();
+      wishMeteors.clearHover();
+      storybookProp?.setHighlighted(false);
+    }
+    syncMainControlsEnabled();
+  },
+});
+
+const flipbook = createFlipbookModal({
+  modalEl: flipbookModal,
+  getBookContext: () => {
+    const loc = getSkyLocation();
+    return {
+      cityName: loc.name,
+      lat: loc.lat,
+      lon: loc.lon,
+      coordLabel: formatCoordLabel(loc.lat, loc.lon),
+      ornamentCount: interaction.exportOrnaments().length,
+      lightMode: fairyLights.getMode(),
+    };
+  },
+  onOpenChange: (open) => {
+    if (open) {
+      openDrawer(null);
+      greetingCard.close();
+      sharePoster.close();
+      frostWindow.setEnabled(false);
+      hideWishHoverTag();
+      wishMeteors.clearHover();
+      storybookProp?.setHighlighted(false);
+    }
+    syncMainControlsEnabled();
+  },
+  onRequestWrite: () => {
+    openDrawer('wish');
+    window.setTimeout(() => wishTextInput?.focus(), 240);
+  },
+  onPageTurnSound: () => musicBox.playPageTurn(),
+});
 
 const sharePoster = createSharePosterModal({
   modalEl: sharePosterModal,
@@ -174,26 +266,32 @@ const sharePoster = createSharePosterModal({
   }),
   onNotify: showToast,
   onOpenChange: (open) => {
-    controls.enabled = !open && !greetingCard.isOpen();
     if (open) {
       openDrawer(null);
       greetingCard.close();
+      flipbook.close();
+      frostWindow.setEnabled(false);
       hideWishHoverTag();
       wishMeteors.clearHover();
+      storybookProp?.setHighlighted(false);
     }
+    syncMainControlsEnabled();
   },
 });
 
 const greetingCard = createGreetingCard({
   modalEl: wishCardModal,
   onOpenChange: (open) => {
-    controls.enabled = !open && !sharePoster.isOpen();
     if (open) {
       openDrawer(null);
       sharePoster.close();
+      flipbook.close();
+      frostWindow.setEnabled(false);
       hideWishHoverTag();
       wishMeteors.clearHover();
+      storybookProp?.setHighlighted(false);
     }
+    syncMainControlsEnabled();
   },
   onRequestWrite: () => {
     openDrawer('wish');
@@ -221,40 +319,61 @@ const interaction = setupOrnamentInteraction({
   onNotify: showToast,
   onPlace: () => musicBox.playPlaceChime(),
   onCheckCustomHover: (event) => {
-    if (!event || greetingCard.isOpen()) {
+    if (!event || greetingCard.isOpen() || flipbook.isOpen() || frostWindow.isEnabled()) {
       wishMeteors.clearHover();
+      storybookProp?.setHighlighted(false);
       hideWishHoverTag();
       return false;
     }
     const hit = wishMeteors.updateHover(event.clientX, event.clientY);
-    if (!hit) {
-      hideWishHoverTag();
-      return false;
-    }
-    if (wishHoverTag) {
-      wishHoverTag.textContent = hit.wish
-        ? `轻点拆阅 · ${hit.wish.author || '匿名旅人'}`
-        : '轻点写下第一张冬夜贺卡';
-      wishHoverTag.style.left = `${hit.screenX}px`;
-      wishHoverTag.style.top = `${hit.screenY}px`;
-      wishHoverTag.classList.add('is-visible');
-    }
-    return true;
-  },
-  onCustomTap: (event) => {
-    if (greetingCard.isOpen()) return true;
-    const isTouch = event.pointerType === 'touch';
-    const hitWish = wishMeteors.handleTap(event.clientX, event.clientY, isTouch);
-    if (!hitWish) return false;
-    dismissMeteorGuide(true);
-    if (hitWish.__empty) {
-      showToast('夜空尚无祝福，来写下第一张冬夜贺卡吧');
-      openDrawer('wish');
-      window.setTimeout(() => wishTextInput?.focus(), 220);
+    if (hit) {
+      storybookProp?.setHighlighted(false);
+      if (wishHoverTag) {
+        wishHoverTag.textContent = hit.wish
+          ? `轻点拆阅 · ${hit.wish.author || '匿名旅人'}`
+          : '轻点写下第一张冬夜贺卡';
+        wishHoverTag.style.left = `${hit.screenX}px`;
+        wishHoverTag.style.top = `${hit.screenY}px`;
+        wishHoverTag.classList.add('is-visible');
+      }
       return true;
     }
-    greetingCard.open(hitWish);
-    return true;
+    if (hitTestStorybookProp(event)) {
+      storybookProp?.setHighlighted(true);
+      const anchor = storybookProp.getScreenAnchor(camera, renderer.domElement);
+      if (wishHoverTag && anchor.visible) {
+        wishHoverTag.textContent = '轻点翻阅 · 冬夜星愿绘本';
+        wishHoverTag.style.left = `${anchor.screenX}px`;
+        wishHoverTag.style.top = `${anchor.screenY}px`;
+        wishHoverTag.classList.add('is-visible');
+      }
+      return true;
+    }
+    storybookProp?.setHighlighted(false);
+    hideWishHoverTag();
+    return false;
+  },
+  onCustomTap: (event) => {
+    if (greetingCard.isOpen() || flipbook.isOpen() || frostWindow.isEnabled()) return true;
+    const isTouch = event.pointerType === 'touch';
+    const hitWish = wishMeteors.handleTap(event.clientX, event.clientY, isTouch);
+    if (hitWish) {
+      dismissMeteorGuide(true);
+      if (hitWish.__empty) {
+        showToast('夜空尚无祝福，来写下第一张冬夜贺卡吧');
+        openDrawer('wish');
+        window.setTimeout(() => wishTextInput?.focus(), 220);
+        return true;
+      }
+      greetingCard.open(hitWish);
+      return true;
+    }
+    if (hitTestStorybookProp(event)) {
+      dismissMeteorGuide(true);
+      flipbook.open();
+      return true;
+    }
+    return false;
   },
 });
 
@@ -573,6 +692,7 @@ const wishService = createWishService({
     renderWishList(currentWishes);
     wishMeteors.setWishes(currentWishes);
     greetingCard.setWishes(currentWishes);
+    flipbook.setWishes(currentWishes);
   },
   onNewRemoteWish: (wish) => {
     wishMeteors.spawnHeroWish(wish);
@@ -962,9 +1082,18 @@ function handleScreenshot() {
   showToast('已保存当前画面留影');
 }
 
+function handleToggleFrost() {
+  const next = frostWindow.toggle();
+  showToast(next ? '已凝结冬窗霜花，指尖滑动即可拭开' : '已推窗散去霜花');
+}
+
 shareBtn?.addEventListener('click', handleShare);
 drawerShareBtn?.addEventListener('click', handleShare);
 wishDrawerPosterBtn?.addEventListener('click', handleShare);
+flipbookBtn?.addEventListener('click', () => flipbook.open());
+wishDrawerBookBtn?.addEventListener('click', () => flipbook.open());
+frostWindowBtn?.addEventListener('click', handleToggleFrost);
+trayFrostBtn?.addEventListener('click', handleToggleFrost);
 screenshotBtn?.addEventListener('click', handleScreenshot);
 drawerScreenshotBtn?.addEventListener('click', handleScreenshot);
 
@@ -977,6 +1106,7 @@ function toggleCleanMode(forceHidden) {
     setDrawerOpen(false);
     greetingCard.close();
     sharePoster.close();
+    flipbook.close();
     hideWishHoverTag();
     dismissMeteorGuide(true);
   }
@@ -1018,11 +1148,19 @@ window.addEventListener('keydown', (event) => {
   } else if (event.key === 'Escape') {
     if (sharePoster.isOpen()) {
       sharePoster.close();
+    } else if (flipbook.isOpen()) {
+      flipbook.close();
     } else if (greetingCard.isOpen()) {
       greetingCard.close();
+    } else if (frostWindow.isEnabled()) {
+      frostWindow.setEnabled(false);
     } else if (activeDrawerName !== null) {
       openDrawer(null);
     }
+  } else if (flipbook.isOpen() && event.key === 'ArrowLeft') {
+    flipbook.turnBy(-1);
+  } else if (flipbook.isOpen() && event.key === 'ArrowRight') {
+    flipbook.turnBy(1);
   } else if (greetingCard.isOpen() && event.key === 'ArrowLeft') {
     greetingCard.step(-1);
   } else if (greetingCard.isOpen() && event.key === 'ArrowRight') {
@@ -1058,6 +1196,7 @@ function animate() {
   elapsed += dt;
 
   topStar.rotation.y += dt * 0.45;
+  storybookProp?.update(elapsed);
   updateScene(dt, elapsed);
   wishMeteors.update(dt, elapsed);
   fairyLights.update(elapsed);

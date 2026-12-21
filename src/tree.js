@@ -76,10 +76,15 @@ export function createChristmasTree() {
   const giftsGroup = createUnderTreeGifts();
   treeGroup.add(giftsGroup);
 
+  // 8. Interactive burgundy & gold-foil Christmas storybook on a low lectern
+  const storybookProp = createUnderTreeStorybook();
+  treeGroup.add(storybookProp.group);
+
   return {
     treeGroup,
     foliageMeshes,
     topStar,
+    storybookProp,
   };
 }
 
@@ -647,6 +652,213 @@ function createUnderTreeGifts() {
   }
 
   return group;
+}
+
+function createUnderTreeStorybook() {
+  const group = new THREE.Group();
+  group.name = 'under-tree-storybook';
+
+  const propX = 0.28;
+  const propZ = 1.36;
+  const baseY = getTerrainHeight(propX, propZ);
+  group.position.set(propX, baseY, propZ);
+  group.rotation.y = -0.18;
+
+  // Low dark-walnut wooden reading stand / cradle
+  const standMat = new THREE.MeshStandardMaterial({
+    color: 0x3a2518,
+    roughness: 0.78,
+    metalness: 0.06,
+  });
+  const standBase = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.07, 0.42), standMat);
+  standBase.position.y = 0.035;
+  standBase.castShadow = true;
+  standBase.receiveShadow = true;
+  group.add(standBase);
+
+  const standLip = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.045, 0.032), standMat);
+  standLip.position.set(0, 0.085, 0.185);
+  standLip.castShadow = true;
+  standLip.receiveShadow = true;
+  group.add(standLip);
+
+  const backRest = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.18, 0.04), standMat);
+  backRest.position.set(0, 0.13, -0.14);
+  backRest.rotation.x = -0.34;
+  backRest.castShadow = true;
+  backRest.receiveShadow = true;
+  group.add(backRest);
+
+  // Tilted burgundy cloth & gold-foil hardcover book
+  const bookPivot = new THREE.Group();
+  bookPivot.position.set(0, 0.155, 0.02);
+  bookPivot.rotation.x = -0.34;
+  group.add(bookPivot);
+
+  const clothMat = new THREE.MeshStandardMaterial({
+    color: 0x6e1b28,
+    roughness: 0.62,
+    metalness: 0.08,
+  });
+  const goldMat = new THREE.MeshStandardMaterial({
+    color: 0xdfc18b,
+    metalness: 0.78,
+    roughness: 0.26,
+    emissive: 0xd9a85c,
+    emissiveIntensity: 0.22,
+  });
+  const pageMat = new THREE.MeshStandardMaterial({
+    color: 0xf2e8d5,
+    roughness: 0.82,
+    metalness: 0.04,
+  });
+
+  const lowerCover = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.018, 0.38), clothMat);
+  lowerCover.position.y = -0.042;
+  lowerCover.castShadow = true;
+  lowerCover.receiveShadow = true;
+  bookPivot.add(lowerCover);
+
+  const pageBlock = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.075, 0.35), pageMat);
+  pageBlock.position.set(0.008, 0, 0);
+  pageBlock.castShadow = true;
+  pageBlock.receiveShadow = true;
+  bookPivot.add(pageBlock);
+
+  const upperCover = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.018, 0.38), clothMat);
+  upperCover.position.y = 0.042;
+  upperCover.castShadow = true;
+  upperCover.receiveShadow = true;
+  bookPivot.add(upperCover);
+
+  const spine = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.102, 0.386), clothMat);
+  spine.position.set(-0.252, 0, 0);
+  spine.castShadow = true;
+  bookPivot.add(spine);
+
+  // Subtle gold-foil frame bars, star emblem & spine bands
+  const trimOffsets = [
+    [0.5, 0.005, 0.012, 0, 0.052, 0.162],
+    [0.5, 0.005, 0.012, 0, 0.052, -0.162],
+    [0.012, 0.005, 0.324, -0.23, 0.052, 0],
+    [0.012, 0.005, 0.324, 0.23, 0.052, 0],
+  ];
+  for (const [bw, bh, bd, bx, by, bz] of trimOffsets) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), goldMat);
+    bar.position.set(bx, by, bz);
+    bookPivot.add(bar);
+  }
+
+  for (const rz of [-0.11, 0, 0.11]) {
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.088, 0.014), goldMat);
+    band.position.set(-0.252, 0, rz);
+    bookPivot.add(band);
+  }
+
+  const emblem = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.058, 0.008, 8), goldMat);
+  emblem.position.set(0.01, 0.053, 0);
+  emblem.rotation.y = Math.PI / 8;
+  bookPivot.add(emblem);
+
+  // Draping crimson satin bookmark ribbon
+  const ribbonMat = new THREE.MeshStandardMaterial({
+    color: 0x9e2032,
+    roughness: 0.48,
+    metalness: 0.08,
+    side: THREE.DoubleSide,
+  });
+  const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.004, 0.14), ribbonMat);
+  ribbon.position.set(0.06, 0.01, 0.21);
+  ribbon.rotation.x = 0.55;
+  ribbon.rotation.y = 0.12;
+  bookPivot.add(ribbon);
+
+  // Miniature warm brass reading lantern beside the lectern
+  const lanternGroup = new THREE.Group();
+  lanternGroup.position.set(0.34, 0, 0.06);
+  group.add(lanternGroup);
+
+  const brassMat = new THREE.MeshStandardMaterial({
+    color: 0xc9a863,
+    metalness: 0.85,
+    roughness: 0.28,
+  });
+  const lanternBase = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.068, 0.028, 12), brassMat);
+  lanternBase.position.y = 0.014;
+  lanternBase.castShadow = true;
+  lanternGroup.add(lanternBase);
+
+  const lanternCoreMat = new THREE.MeshStandardMaterial({
+    color: 0xfff0cc,
+    emissive: 0xffcf78,
+    emissiveIntensity: 1.35,
+    roughness: 0.2,
+  });
+  const lanternCore = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.04, 0.095, 10), lanternCoreMat);
+  lanternCore.position.y = 0.075;
+  lanternGroup.add(lanternCore);
+
+  const lanternCap = new THREE.Mesh(new THREE.ConeGeometry(0.072, 0.055, 8), brassMat);
+  lanternCap.position.y = 0.148;
+  lanternCap.castShadow = true;
+  lanternGroup.add(lanternCap);
+
+  const lanternLight = new THREE.PointLight(0xffcb7d, 0.48, 2.4, 2.0);
+  lanternLight.position.set(0, 0.11, 0);
+  lanternGroup.add(lanternLight);
+
+  // Generous invisible raycast hit volume covering book & lectern
+  const hitMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(0.84, 0.62, 0.74),
+    new THREE.MeshBasicMaterial({ visible: false })
+  );
+  hitMesh.name = 'under-tree-storybook-hit';
+  hitMesh.position.set(0.04, 0.24, 0.02);
+  group.add(hitMesh);
+
+  let isHighlighted = false;
+  const anchorWorld = new THREE.Vector3();
+  const anchorLocal = new THREE.Vector3(0.0, 0.42, 0.0);
+
+  function setHighlighted(active) {
+    isHighlighted = Boolean(active);
+  }
+
+  function update(elapsed) {
+    const breath = 0.5 + 0.5 * Math.sin(elapsed * 2.1);
+    const targetEmissive = isHighlighted ? 0.65 + breath * 0.14 : 0.22 + breath * 0.08;
+    const targetLight = isHighlighted ? 0.78 + breath * 0.14 : 0.48 + breath * 0.08;
+    const targetScale = isHighlighted ? 1.055 : 1.0;
+
+    goldMat.emissiveIntensity += (targetEmissive - goldMat.emissiveIntensity) * 0.12;
+    lanternLight.intensity += (targetLight - lanternLight.intensity) * 0.12;
+    lanternCoreMat.emissiveIntensity = isHighlighted ? 1.65 + breath * 0.2 : 1.25 + breath * 0.2;
+    bookPivot.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.12);
+  }
+
+  function getScreenAnchor(camera, domElement) {
+    if (!camera || !domElement) {
+      return { screenX: 0, screenY: 0, visible: false };
+    }
+    anchorWorld.copy(anchorLocal);
+    group.localToWorld(anchorWorld);
+    anchorWorld.project(camera);
+    const rect = domElement.getBoundingClientRect();
+    const visible = anchorWorld.z >= -1 && anchorWorld.z <= 1;
+    return {
+      screenX: rect.left + (anchorWorld.x * 0.5 + 0.5) * rect.width,
+      screenY: rect.top + (-anchorWorld.y * 0.5 + 0.5) * rect.height,
+      visible,
+    };
+  }
+
+  return {
+    group,
+    hitMesh,
+    setHighlighted,
+    update,
+    getScreenAnchor,
+  };
 }
 
 function mergeBufferGeometries(geos) {

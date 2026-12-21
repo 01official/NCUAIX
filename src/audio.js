@@ -15,9 +15,21 @@ const NOTE_FREQ = {
   C6: 1046.5,
 };
 
-// Gentle festive medley: "We Wish You a Merry Christmas" + "Jingle Bells" chorus
+// Gentle festive medley: "Silent Night" + "We Wish You a Merry Christmas" + "Jingle Bells" chorus
 // Each step: [noteName | null, durationBeats]
 const MEDLEY = [
+  // Silent Night (平安夜 - gentle 3/4 phrasing)
+  ['G4', 1.5], ['A4', 0.5], ['G4', 1], ['E4', 2.5], [null, 0.5],
+  ['G4', 1.5], ['A4', 0.5], ['G4', 1], ['E4', 2.5], [null, 0.5],
+  ['D5', 2], ['D5', 1], ['B4', 2.5], [null, 0.5],
+  ['C5', 2], ['C5', 1], ['G4', 2.5], [null, 0.5],
+  ['A4', 2], ['A4', 1], ['C5', 1.5], ['B4', 0.5], ['A4', 1],
+  ['G4', 1.5], ['A4', 0.5], ['G4', 1], ['E4', 2.5], [null, 0.5],
+  ['D5', 2], ['D5', 1], ['F5', 1.5], ['D5', 0.5], ['B4', 1],
+  ['C5', 2.5], ['E5', 2.5], [null, 0.5],
+  ['C5', 1.5], ['G4', 0.5], ['E4', 1], ['G4', 1.5], ['F4', 0.5], ['D4', 1],
+  ['C4', 3], [null, 1.5],
+
   // We Wish You a Merry Christmas
   ['G4', 1],
   ['C5', 1],
@@ -238,6 +250,40 @@ export function createMusicBox() {
     scheduleBellNote(NOTE_FREQ.C6, now + 0.15, 0.62, 0.2);
   }
 
+  function playPageTurn() {
+    if (!enabled || !audioCtx || audioCtx.state !== 'running') return;
+    const now = audioCtx.currentTime;
+    const dur = 0.075;
+    const sampleCount = Math.max(1, Math.floor(audioCtx.sampleRate * dur));
+    const buffer = audioCtx.createBuffer(1, sampleCount, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < sampleCount; i += 1) {
+      const env = Math.sin((i / sampleCount) * Math.PI);
+      data[i] = (Math.random() * 2 - 1) * env;
+    }
+
+    const noise = audioCtx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1350, now);
+    filter.Q.setValueAtTime(0.9, now);
+
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.07, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(masterGain);
+    noise.start(now);
+    noise.stop(now + dur + 0.01);
+
+    scheduleBellNote(NOTE_FREQ.E5, now + 0.01, 0.28, 0.065);
+  }
+
   function dispose() {
     enabled = false;
     if (schedulerId !== null) {
@@ -256,6 +302,7 @@ export function createMusicBox() {
     isEnabled,
     playPlaceChime,
     playCardChime,
+    playPageTurn,
     dispose,
   };
 }
